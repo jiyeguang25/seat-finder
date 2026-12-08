@@ -47,7 +47,16 @@
 
 ## 快速开始
 
-1. 打开 [index.html](index.html) 选择版本，或直接打开任一版本页（例如 [classroom.html](classroom.html)）。
+**最省事：下载单个 HTML 就能用。** 到 [Releases](https://github.com/jiyeguang25/seat-finder/releases/latest) 下载对应布局的 `standalone-*.html`（自包含单文件，样式与脚本都已内联），下载后直接用手机浏览器打开即可，离线可用、无需其它文件。例如：
+
+- `standalone-classroom.html` — 普通教室
+- `standalone-lecture.html` — 阶梯教室
+- `standalone-theater.html` — 报告厅 / 剧院式
+- `standalone-roundtable.html` — 圆桌研讨室
+- `standalone-conference.html` — U 型会议厅
+- `standalone-workshop.html` — 小组圆桌培训室
+
+**其它方式：** 打开仓库里的 [index.html](index.html) 选择版本，或直接打开任一版本页（例如 [classroom.html](classroom.html)，需同目录保留 `app.css` / `app.js` / `layouts.js`）。
 2. 门默认在左侧靠边两个；点「🚪 门在」可切到左 / 右 / 前 / 后侧，或选「门（两侧）」模式点教室的墙。
 3. 讲台 / 黑板 / 投影已画在前方，无需再选。
 4. 选「🪑 我的座位」→ 点座位标记；可「＋ 加同学」标记多人。
