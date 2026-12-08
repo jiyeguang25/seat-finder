@@ -3,8 +3,9 @@
 html,body{margin:0;padding:0;height:100%;background:#f2efe9;color:#26302c;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;overscroll-behavior:none}
 #app{min-height:100vh;max-width:520px;margin:0 auto;display:flex;flex-direction:column;background:#fff;box-shadow:0 0 40px rgba(0,0,0,.06)}
 header{flex:0 0 auto;padding:14px 18px 8px;display:flex;align-items:center;justify-content:space-between;gap:8px}
-header h1{font-size:17px;margin:0;letter-spacing:.3px;line-height:1.25}
+header h1{font-size:17px;margin:0;letter-spacing:.3px;line-height:1.25;flex:0 0 auto;white-space:nowrap}
 header h1 small{display:block;font-size:11px;color:#7a837e;font-weight:400;margin-top:2px}
+@media (max-width:420px){header h1 small{display:none}header .topbar select{max-width:92px}}
 .help{font-size:12px;color:#3d6b5a;border:1px solid #e3e0d8;border-radius:999px;padding:5px 10px;background:#faf9f6;white-space:nowrap;cursor:pointer}
 #stage{flex:0 0 auto;display:flex;align-items:center;justify-content:center;padding:4px 14px}
 #cv{display:block;width:100%;max-width:430px;height:auto;touch-action:manipulation;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.10)}
