@@ -88,9 +88,12 @@ function layoutIndex(){ var i=LAYOUT_KEYS.indexOf(document.body.dataset.layout||
 function saveLocal(){
   try{ localStorage.setItem(LS_CFG, JSON.stringify({r:state.rows,c:state.cols,a:state.aisles?1:0,w:state.aisleW,d:state.doorSide,L:layoutIndex()})); }catch(e){}
 }
+function caps(){ return LAYOUT.caps||{rows:[3,20],cols:[2,12],aisle:true}; }
 function applyCfg(c){
   if(!c||typeof c!=='object') return;
-  state.rows=clampCfg(c.r,3,20,10); state.cols=clampCfg(c.c,2,12,6);
+  var cp=caps();
+  state.rows=clampCfg(c.r,cp.rows[0],cp.rows[1],10);
+  state.cols=clampCfg(c.c,cp.cols[0],cp.cols[1],6);
   state.aisles=c.a?true:false;
   state.aisleW=[32,58,88].indexOf(c.w)>=0?c.w:58;
   state.doorSide=['left','right','top','bottom'].indexOf(c.d)>=0?c.d:'left';
@@ -145,7 +148,7 @@ function updateShareLink(){ var lb=document.getElementById('linkBox'); if(lb) lb
 
 
 /* ---------- 绘制原语 ---------- */
-function rr(c,x,y,w,h,r){ r=Math.min(r,w/2,h/2); c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+function rr(c,x,y,w,h,r){ r=Math.max(0,Math.min(r,w/2,h/2)); c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
 function txt(c,s,x,y,size,color,weight){ c.font=(weight||'')+' '+size+'px system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif'; c.fillStyle=color; c.textAlign='center'; c.textBaseline='middle'; c.fillText(s,x,y); }
 
 function render(c){
@@ -323,10 +326,12 @@ function updateEggHint(){
 }
 function updateHint(){
   var h=document.getElementById('hint');
-  updateEggHint();
   if(mode==='seat'){
     var p=state.people.find(function(q){return q.id===state.activeId;});
-    h.innerHTML='点击<b>座位</b>标记 <b>'+p.name+'</b> 的位置（可切换同学继续标记）<span class="egg" id="eggHint"></span>';
+    h.innerHTML='点击<b>座位</b>标记 <b>'+p.name+'</b> 的位置';
+    var cp=caps();
+    if(cp.colHint) h.innerHTML+='<br><span class="hint-sub">'+cp.colHint+'</span>';
+    h.innerHTML+='<span class="egg" id="eggHint"></span>';
   } else h.innerHTML='点击教室<b>任意一侧的墙</b>，两个门会自动落在该侧靠边处<span class="egg" id="eggHint"></span>';
   updateEggHint();
 }
@@ -338,15 +343,28 @@ function syncUI(){
   var w=state.aisleW;
   document.getElementById('aisleWVal').textContent=w<45?'窄':w<70?'中':'宽';
   document.getElementById('doorSideVal').textContent=sideName(state.doorSide);
+  // 各布局自定义标签/提示（列数在圆桌=每桌人数、培训室=桌数等）
+  var cp=caps();
+  var cl=document.getElementById('colsLabel'); if(cl) cl.textContent=(cp.colLabel||'列数')+'：';
+  var ch=document.getElementById('colsHint'); if(ch) ch.textContent=cp.colHint||'每排座位数量';
+  // 无过道能力的布局隐藏过道按钮，避免调了没反应
+  var ab=document.getElementById('aisleBtn'), awb=document.getElementById('aisleWBtn');
+  if(ab){ ab.style.display=(cp.aisle===true||LAYOUT.allowAisle!==false)?'':'none'; }
+  if(awb){ awb.style.display=(cp.aisle===true||LAYOUT.allowAisle!==false)?'':'none'; }
   var vt=document.getElementById('versionTag'); if(vt) vt.textContent=LAYOUT.name;
 }
 function commitCfg(){ saveLocal(); updateShareLink(); }
-function changeGrid(which,delta){ pushHistory(); if(which==='rows') state.rows=clamp(state.rows+delta,3,20); else state.cols=clamp(state.cols+delta,2,12); syncUI(); commitCfg(); fit(); }
+function changeGrid(which,delta){
+  pushHistory(); var cp=caps();
+  if(which==='rows') state.rows=clamp(state.rows+delta,cp.rows[0],cp.rows[1]);
+  else state.cols=clamp(state.cols+delta,cp.cols[0],cp.cols[1]);
+  syncUI(); commitCfg(); fit();
+}
 document.getElementById('rowsBtn').onclick=function(){ changeGrid('rows',1); };
 document.getElementById('colsBtn').onclick=function(){ changeGrid('cols',1); };
 [['rowsBtn','rows'],['colsBtn','cols']].forEach(function(pair){
   var el=document.getElementById(pair[0]), tm={};
-  el.addEventListener('pointerdown',function(){ tm[pair[0]]=setTimeout(function(){ pushHistory(); if(pair[1]==='rows') state.rows=clamp(state.rows-1,3,20); else state.cols=clamp(state.cols-1,2,12); syncUI(); commitCfg(); fit(); toast('已减少'); },600); });
+  el.addEventListener('pointerdown',function(){ tm[pair[0]]=setTimeout(function(){ pushHistory(); var cp=caps(); if(pair[1]==='rows') state.rows=clamp(state.rows-1,cp.rows[0],cp.rows[1]); else state.cols=clamp(state.cols-1,cp.cols[0],cp.cols[1]); syncUI(); commitCfg(); fit(); toast('已减少'); },600); });
   var cancel=function(){ clearTimeout(tm[pair[0]]); };
   el.addEventListener('pointerup',cancel); el.addEventListener('pointerleave',cancel); el.addEventListener('pointercancel',cancel);
 });

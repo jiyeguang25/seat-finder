@@ -48,15 +48,17 @@ app = app.replace(
 inject = """
 function applyLayout(k){
   var L=window.SEAT_LAYOUTS[k]||window.SEAT_LAYOUTS['classroom'];
-  /* 不同布局使用不同的默认排数/列数/过道偏好 */
+  /* 不同布局使用不同的默认排数/列数/过道偏好，并夹到该布局自身范围 */
   var defs={classroom:[10,6,true],lecture:[10,8,false],theater:[12,14,false],
             roundtable:[4,6,false],conference:[5,6,false],workshop:[3,5,false]};
-  var d=defs[k]||defs.classroom;
-  state.rows=d[0]; state.cols=d[1]; state.aisles=d[2];
+  var d=defs[k]||defs.classroom, cp=caps();
+  state.rows=clamp(d[0],cp.rows[0],cp.rows[1]);
+  state.cols=clamp(d[1],cp.cols[0],cp.cols[1]);
+  state.aisles=d[2]&&cp.aisle!==false;
   state.aisleW=58; state.doorSide='left';
   state.doors=defaultDoors(state.doorSide);
   state.seats=[]; state.people=[{id:'p1',name:'我',color:PALETTE[0]}];
-  state.activeId='p1'; history=[];
+  state.activeId='p1'; history=[]; if(typeof eggTaps!=='undefined') eggTaps=0;
 }
 """
 app = app.replace("/* ---------- 绘制原语 ---------- */", inject + "\n/* ---------- 绘制原语 ---------- */")
@@ -78,6 +80,8 @@ html = """<!DOCTYPE html>
 __CSS__
   /* 离线版：无 GitHub 元素 */
   #versionSel{max-width:140px}
+  .cols-hint{text-align:center;font-size:11px;color:#9a9a8c;padding:2px 12px 0;min-height:14px}
+  #hint .hint-sub{color:#a3a89f;font-size:11px}
 </style>
 </head>
 <body data-layout="classroom">
@@ -104,12 +108,13 @@ __CSS__
     <button id="undoBtn">↶ 撤销</button>
     <button id="clearBtn">✕ 清空重来</button>
     <button id="rowsBtn">🔢 排数：<span id="rowsVal">10</span></button>
-    <button id="colsBtn">🔢 列数：<span id="colsVal">6</span></button>
+    <button id="colsBtn">🔢 <span id="colsLabel">列数：</span><span id="colsVal">6</span></button>
     <button id="aisleBtn">🛤️ 过道：<span id="aisleVal">开</span></button>
     <button id="aisleWBtn">↔ 过道宽：<span id="aisleWVal">中</span></button>
     <button id="doorSideBtn">🚪 门在：<span id="doorSideVal">左侧</span></button>
   </div>
 
+  <div id="colsHint" class="cols-hint">每排座位数量</div>
   <button class="gen" id="genBtn">生成图片 →</button>
 </div>
 

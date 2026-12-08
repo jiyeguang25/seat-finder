@@ -11,6 +11,7 @@ var L={};
 L.classroom={
   name:'大学教室', subtitle:'左中右三块 · 两条过道 · 大学教室', frontLabel:'讲 台  /  黑 板（前）',
   legendLabel:'位置：',
+  caps:{rows:[3,20],cols:[3,12],aisle:true,colLabel:'列数',colHint:'每排座位，自动分到左中右三块'},
   drawExtra:function(c,state,L,room,W,H,txt,rr){
     var a=L.a, dy=a.h/state.rows;
     // 三块长桌桌面：每块一条横贯该块宽度的桌面，椅子画在桌前
@@ -47,6 +48,7 @@ L.classroom={
 L.lecture={
   name:'阶梯教室', subtitle:'扇形阶梯 · 从讲台向后逐排抬高', frontLabel:'讲 台  /  投 影（前）',
   allowAisle:false, legendLabel:'座位：',
+  caps:{rows:[3,20],cols:[2,16],colLabel:'列数',colHint:'每排座位，扇形排布'},
   drawExtra:function(c,state,L,room,W,H,txt,rr){
     var a=L.a, dy=a.h/state.rows;
     for(var r=0;r<state.rows;r++){
@@ -77,6 +79,7 @@ L.lecture={
 L.theater={
   name:'报告厅 / 剧院式', subtitle:'面向舞台 · 连排座椅 · 容量优先', frontLabel:'舞 台  /  屏 幕（前）',
   allowAisle:false, legendLabel:'座位：',
+  caps:{rows:[3,20],cols:[2,20],colLabel:'列数',colHint:'每侧座位数（中间隔着通道）'},
   drawExtra:function(c,state,L,room,W,H,txt,rr){
     var a=L.a;
     // 中央纵向通道
@@ -104,6 +107,7 @@ L.theater={
 L.roundtable={
   name:'圆桌研讨室', subtitle:'圆桌围坐 · 小组讨论 · 研讨会', frontLabel:'投 影  /  白 板（前）',
   allowAisle:false, legendLabel:'座位：',
+  caps:{rows:[1,6],cols:[3,8],colLabel:'每桌人数',colHint:'每桌围坐人数（3–8）'},
   drawExtra:function(c,state,L,room,W,H,txt,rr){
     // 桌面由 seatsFor 中 kind:'table' 绘制（这里画桌号）
   },
@@ -129,6 +133,7 @@ L.roundtable={
 L.conference={
   name:'U 型会议厅', subtitle:'U 形围坐 · 面向前方主讲人', frontLabel:'主 讲  /  投 影（前）',
   allowAisle:false, legendLabel:'座位：',
+  caps:{rows:[2,8],cols:[2,8],colLabel:'每边人数',colHint:'U 形两侧/底边的座位数'},
   seatsFor:function(a,state,xs,dy,W,H){
     var list=[], pad=40, step=Math.max(48,(a.w-2*pad)/Math.max(1,state.cols));
     // 三条边：左列、右列、底部横排（U 口朝前）
@@ -153,6 +158,7 @@ L.conference={
 L.workshop={
   name:'小组圆桌培训室', subtitle:'多圆桌 · 小组讨论 · 培训互动', frontLabel:'讲 师  /  白 板（前）',
   allowAisle:false, legendLabel:'座位：',
+  caps:{rows:[1,6],cols:[2,8],colLabel:'桌数',colHint:'横向圆桌数量（2–4 张）'},
   seatsFor:function(a,state,xs,dy,W,H){
     var list=[], tables=Math.min(4,Math.max(2,Math.ceil(state.cols/2)));
     var rows=Math.min(3,Math.max(1,Math.ceil(state.rows/2)));
