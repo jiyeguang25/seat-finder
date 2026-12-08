@@ -11,6 +11,12 @@ var REPO_URL = 'https://github.com/jiyeguang25/seat-finder';
 var W=750,H=1000;
 var room={x:45,y:78,w:660,h:800};
 var FRONT=150;
+/* 画布按排数自动增高：排数越多，教室越高，保持每排座位/桌面高度恒定，不挤压其他元素 */
+function updateGeom(){
+  var h=clamp(FRONT+state.rows*55+120, 800, 1900);
+  H=Math.max(1000,h+180);
+  room={x:45,y:78,w:660,h:h};
+}
 var PALETTE=['#e5484d','#2f80ed','#27ae60','#f2994a','#9b51e0','#00b8a9','#d6249f','#455a64'];
 var cv=document.getElementById('cv'), ctx=cv.getContext('2d');
 var mode='seat', history=[], currentBlob=null, toastTimer=null;
@@ -69,7 +75,7 @@ function defaultDoors(side){
 }
 
 /* ---------- 状态 ---------- */
-var state={rows:6,cols:6,aisles:true,aisleW:58,doorSide:'left',doors:[],seats:[],people:[{id:'p1',name:'我',color:PALETTE[0]}],activeId:'p1'};
+var state={rows:10,cols:6,aisles:true,aisleW:58,doorSide:'left',doors:[],seats:[],people:[{id:'p1',name:'我',color:PALETTE[0]}],activeId:'p1'};
 state.doors=defaultDoors(state.doorSide);
 
 /* ---------- 配置持久化 / 分享链接（URL hash + localStorage） ---------- */
@@ -84,7 +90,7 @@ function saveLocal(){
 }
 function applyCfg(c){
   if(!c||typeof c!=='object') return;
-  state.rows=clampCfg(c.r,3,12,6); state.cols=clampCfg(c.c,3,12,6);
+  state.rows=clampCfg(c.r,3,20,10); state.cols=clampCfg(c.c,2,12,6);
   state.aisles=c.a?true:false;
   state.aisleW=[32,58,88].indexOf(c.w)>=0?c.w:58;
   state.doorSide=['left','right','top','bottom'].indexOf(c.d)>=0?c.d:'left';
@@ -143,6 +149,7 @@ function rr(c,x,y,w,h,r){ r=Math.min(r,w/2,h/2); c.beginPath(); c.moveTo(x+r,y);
 function txt(c,s,x,y,size,color,weight){ c.font=(weight||'')+' '+size+'px system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif'; c.fillStyle=color; c.textAlign='center'; c.textBaseline='middle'; c.fillText(s,x,y); }
 
 function render(c){
+  updateGeom();
   c.clearRect(0,0,W,H);
   c.fillStyle='#fdfaf4'; c.fillRect(0,0,W,H);
   txt(c,'教室座位图',W/2,40,32,'#26302c','bold');
@@ -151,13 +158,16 @@ function render(c){
   c.save(); rr(c,W-160,20,140,32,16); c.fillStyle='#e7efe9'; c.fill();
   txt(c,LAYOUT.name,W-90,37,16,'#3d6b5a','bold'); c.restore();
 
+  var L=layout();
+  // 容纳随排数增高后的教室
+  if(room.y+room.h>H-58){ H=room.y+room.h+58; }
+
   rr(c,room.x,room.y,room.w,room.h,18); c.fillStyle='#fff'; c.fill();
   c.lineWidth=5; c.strokeStyle='#3c4d58'; c.stroke();
   // 黑板 / 讲台
   rr(c,room.x+34,room.y+24,room.w-68,92,10); c.fillStyle='#2f4f43'; c.fill();
   txt(c,LAYOUT.frontLabel||'讲 台  /  黑 板（前）',W/2,room.y+70,24,'#e8f0eb','bold');
 
-  var L=layout();
   // 过道（仅普通课堂版）
   if(state.aisles && LAYOUT.allowAisle!==false){
     [L.aisle1,L.aisle2].forEach(function(ai){
@@ -211,6 +221,8 @@ function render(c){
 
   // 图例
   var lx=room.x+18, ly=room.y+room.h+34;
+  // 图例固定放在教室下方，与门/座位不重叠
+  lx=room.x+18; ly=room.y+room.h+34;
   txt(c,LAYOUT.legendLabel||'位置：',lx,ly,18,'#7a837e','bold'); lx+=(LAYOUT.legendLabel||'位置：').length*19+16;
   state.people.forEach(function(p){
     var w=26+p.name.length*19+18;
@@ -223,10 +235,11 @@ function render(c){
 }
 
 function fit(){
-  /* 不依赖 CSS aspect-ratio：按容器宽度手动算 3:4 高度，兼容旧手机浏览器 */
+  updateGeom();
+  /* 按容器宽度手算高度：画布随排数变高，比例始终 = H/W */
   var avail=(cv.parentNode&&cv.parentNode.clientWidth)||cv.clientWidth||W;
   var cssW=Math.min(avail,430);
-  cv.style.width=cssW+'px'; cv.style.height=Math.round(cssW*H/W)+'px';
+  cv.style.width=cssW+'px'; cv.style.height=Math.round(cssW*H/W)+'px'; cv.style.aspectRatio='auto';
   var r=cv.getBoundingClientRect(), dpr=Math.min(window.devicePixelRatio||1,3);
   var nw=Math.max(1,Math.round(r.width*dpr)), nh=Math.max(1,Math.round(r.height*dpr));
   if(cv.width!==nw||cv.height!==nh){ cv.width=nw; cv.height=nh; }
@@ -239,12 +252,16 @@ cv.addEventListener('pointerdown',function(e){
   if(mode==='seat'){
     if(p.x<room.x||p.x>room.x+room.w||p.y<room.y+FRONT||p.y>room.y+room.h){ toast('请点在座位区域'); return; }
     var d=nearestDesk(p.x,p.y); if(!d){ toast('这里没有座位'); return; }
-    pushHistory();
-    var idx=state.seats.findIndex(function(s){ var sd=nearestDesk(s.x,s.y); return sd&&sd.x===d.x&&sd.y===d.y; });
     var per=state.people.find(function(q){ return q.id===state.activeId; });
-    if(idx>=0) state.seats[idx]={x:d.x,y:d.y,name:per.name,color:per.color};
+    // 每个人只保留一个座位：重复点击=移动该人的位置，不会多次标记
+    var mine=state.seats.findIndex(function(s){ return s.name===per.name; });
+    var there=state.seats.findIndex(function(s){ return s.name!==per.name&&s.x===d.x&&s.y===d.y; });
+    if(there>=0){ toast('这个位置已经是'+state.seats[there].name+'了'); return; }
+    if(mine>=0&&state.seats[mine].x===d.x&&state.seats[mine].y===d.y){ toast(per.name+'已经在这个位置'); return; }
+    pushHistory();
+    if(mine>=0) state.seats[mine]={x:d.x,y:d.y,name:per.name,color:per.color};
     else state.seats.push({x:d.x,y:d.y,name:per.name,color:per.color});
-    toast('已标记：'+per.name);
+    toast(mine>=0?'已把'+per.name+'移到新位置':'已标记：'+per.name);
   } else if(mode==='door'){
     pushHistory(); state.doorSide=nearestWallSide(p.x,p.y); state.doors=defaultDoors(state.doorSide);
     toast('门已设在'+sideName(state.doorSide)+'（两个，靠边）');
@@ -304,12 +321,12 @@ function syncUI(){
   var vt=document.getElementById('versionTag'); if(vt) vt.textContent=LAYOUT.name;
 }
 function commitCfg(){ saveLocal(); updateShareLink(); }
-function changeGrid(which,delta){ pushHistory(); if(which==='rows') state.rows=clamp(state.rows+delta,3,12); else state.cols=clamp(state.cols+delta,3,12); syncUI(); commitCfg(); fit(); }
+function changeGrid(which,delta){ pushHistory(); if(which==='rows') state.rows=clamp(state.rows+delta,3,20); else state.cols=clamp(state.cols+delta,2,12); syncUI(); commitCfg(); fit(); }
 document.getElementById('rowsBtn').onclick=function(){ changeGrid('rows',1); };
 document.getElementById('colsBtn').onclick=function(){ changeGrid('cols',1); };
 [['rowsBtn','rows'],['colsBtn','cols']].forEach(function(pair){
   var el=document.getElementById(pair[0]), tm={};
-  el.addEventListener('pointerdown',function(){ tm[pair[0]]=setTimeout(function(){ pushHistory(); if(pair[1]==='rows') state.rows=clamp(state.rows-1,3,12); else state.cols=clamp(state.cols-1,3,12); syncUI(); commitCfg(); fit(); toast('已减少'); },600); });
+  el.addEventListener('pointerdown',function(){ tm[pair[0]]=setTimeout(function(){ pushHistory(); if(pair[1]==='rows') state.rows=clamp(state.rows-1,3,20); else state.cols=clamp(state.cols-1,2,12); syncUI(); commitCfg(); fit(); toast('已减少'); },600); });
   var cancel=function(){ clearTimeout(tm[pair[0]]); };
   el.addEventListener('pointerup',cancel); el.addEventListener('pointerleave',cancel); el.addEventListener('pointercancel',cancel);
 });
@@ -335,6 +352,7 @@ document.getElementById('repoBtn').onclick=function(){ window.open(REPO_URL,'_bl
 
 /* ---------- 生成 / 分享 ---------- */
 function toBlob(){
+  updateGeom();
   var c=document.createElement('canvas'); c.width=W*2; c.height=H*2;
   var x=c.getContext('2d'); x.setTransform(2,0,0,2,0,0); render(x);
   return new Promise(function(res){
@@ -361,6 +379,8 @@ document.getElementById('genBtn').onclick=async function(){
   if(!currentBlob){ toast('图片生成失败，请换用系统浏览器打开'); return; }
   document.getElementById('preview').src=URL.createObjectURL(currentBlob);
   updateShareLink();
+  clearTimeout(toastTimer);
+  document.getElementById('toast').classList.remove('show');
   document.getElementById('modal').classList.remove('hidden');
 };
 document.getElementById('backBtn').onclick=function(){ document.getElementById('modal').classList.add('hidden'); };

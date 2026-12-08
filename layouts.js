@@ -5,11 +5,42 @@
 'use strict';
 var L={};
 
-/* 1. 普通教室（左中右＋过道，沿用之前的版本） */
+/* 1. 普通大学教室（按你描述的真实形态：左中右三块座位 + 两条过道）
+   默认 10 排 × 6 座，三块各 2 座/排；桌面横条 + 独立椅，贴近大学教室。
+   排数增加时画布自动加高（app.js 的 updateGeom），桌面/过道/门不会被挤扁。 */
 L.classroom={
-  name:'普通教室', subtitle:'门 · 过道 · 我的位置 一图看清', frontLabel:'讲 台  /  黑 板（前）',
-  allowAisle:true, legendLabel:'位置：',
-  seatsFor:function(a,state,xs,dy){ var list=[]; for(var r=0;r<state.rows;r++) for(var c=0;c<xs.length;c++) list.push({x:xs[c],y:a.y+dy*(r+0.5),r:r,c:c,kind:'seat',dw:Math.min(96,a.w/Math.max(1,xs.length)-12),dh:Math.min(70,dy-14),chair:true}); return list; }
+  name:'大学教室', subtitle:'左中右三块 · 两条过道 · 大学教室', frontLabel:'讲 台  /  黑 板（前）',
+  legendLabel:'位置：',
+  drawExtra:function(c,state,L,room,W,H,txt,rr){
+    var a=L.a, dy=a.h/state.rows;
+    // 三块长桌桌面：每块一条横贯该块宽度的桌面，椅子画在桌前
+    for(var b=0;b<3;b++){
+      var bx=a.x+b*(L.bw+L.aw);
+      for(var r=0;r<state.rows;r++){
+        var ty=a.y+dy*r+dy*0.16, th=Math.max(9,Math.min(21,dy*0.28));
+        rr(c,bx+8,ty,L.bw-16,th,5); c.fillStyle='#d7e2e6'; c.fill();
+        c.lineWidth=1.4; c.strokeStyle='#bdcbd1'; c.stroke();
+      }
+    }
+    txt(c,'前排',a.x+16,a.y+16,14,'#b3a98d','bold');
+  },
+  seatsFor:function(a,state,xs,dy,W,H){
+    var list=[], aw=state.aisles?state.aisleW:0, bw=(a.w-2*aw)/3;
+    var base=Math.floor(state.cols/3), extra=state.cols%3;
+    var counts=[base+(extra>0?1:0),base+(extra>1?1:0),base];
+    for(var r=0;r<state.rows;r++){
+      var idx=0;
+      for(var b=0;b<3;b++){
+        var step=bw/Math.max(1,counts[b]);
+        for(var s=0;s<counts[b];s++){
+          list.push({x:xs[idx++], y:a.y+dy*(r+0.68), r:r, c:idx-1,
+                     kind:'seat', dw:Math.max(26,Math.min(52,step-10)),
+                     dh:Math.max(16,Math.min(34,dy*0.34)), round:6, chair:true});
+        }
+      }
+    }
+    return list;
+  }
 };
 
 /* 2. 阶梯教室（扇形排布，逐排加宽、抬高） */

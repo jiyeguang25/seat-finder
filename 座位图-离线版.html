@@ -6,7 +6,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#2f4f43">
-<title>座位图 · 报告厅 / 剧院式</title>
+<meta name="description" content="教室座位图 · 纯离线单文件版">
+<title>教室座位图 · 离线版</title>
 <style>
 :root{--green:#2f4f43;--green2:#3d6b5a;--bg:#f2efe9;--card:#fff;--ink:#26302c;--muted:#7a837e;--line:#e3e0d8}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -62,30 +63,21 @@ header h1 small{display:block;font-size:11px;color:#7a837e;font-weight:400;margi
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:rgba(30,40,35,.9);color:#fff;padding:9px 16px;border-radius:999px;font-size:13px;z-index:80;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap}
 .toast.show{opacity:1}
 
-
-  /* 单文件版只含当前布局，隐藏版本切换 */
-  #versionSel{display:none}
-</style>
-<style>
-  .topbar{display:flex;gap:8px;align-items:center}
-  .topbar select{font-size:12px;border:1px solid #e3e0d8;border-radius:999px;padding:5px 8px;background:#faf9f6;color:#3d6b5a;max-width:120px}
-  .repo{font-size:12px;color:#3d6b5a;border:1px solid #e3e0d8;border-radius:999px;padding:5px 10px;background:#faf9f6;white-space:nowrap;cursor:pointer}
-  .repo-link{display:block;text-align:center;font-size:11px;color:#9aa39d;text-decoration:none;margin:2px 14px 4px}
+  /* 离线版：无 GitHub 元素 */
+  #versionSel{max-width:140px}
 </style>
 </head>
-<body data-layout="theater">
+<body data-layout="classroom">
 <div id="app">
   <header>
-    <h1>教室座位图<small>面向舞台 · 连排座椅 · 容量优先</small></h1>
+    <h1>教室座位图<small>离线版 · 无需联网</small></h1>
     <div class="topbar">
       <select id="versionSel" aria-label="切换布局"></select>
       <div class="help" id="helpBtn">说明</div>
-      <div class="repo" id="repoBtn">GitHub</div>
     </div>
   </header>
 
   <div id="stage"><canvas id="cv"></canvas></div>
-
   <div id="hint"></div>
 
   <div class="bar" id="modes">
@@ -98,14 +90,12 @@ header h1 small{display:block;font-size:11px;color:#7a837e;font-weight:400;margi
   <div class="mini">
     <button id="undoBtn">↶ 撤销</button>
     <button id="clearBtn">✕ 清空重来</button>
-    <button id="rowsBtn">🔢 排数：<span id="rowsVal">6</span></button>
+    <button id="rowsBtn">🔢 排数：<span id="rowsVal">10</span></button>
     <button id="colsBtn">🔢 列数：<span id="colsVal">6</span></button>
     <button id="aisleBtn">🛤️ 过道：<span id="aisleVal">开</span></button>
     <button id="aisleWBtn">↔ 过道宽：<span id="aisleWVal">中</span></button>
     <button id="doorSideBtn">🚪 门在：<span id="doorSideVal">左侧</span></button>
   </div>
-
-  <a class="repo-link" href="https://github.com/jiyeguang25/seat-finder" target="_blank" rel="noopener">开源地址：github.com/jiyeguang25/seat-finder</a>
 
   <button class="gen" id="genBtn">生成图片 →</button>
 </div>
@@ -114,12 +104,7 @@ header h1 small{display:block;font-size:11px;color:#7a837e;font-weight:400;margi
   <div class="sheet">
     <div class="t">座位图已生成</div>
     <img id="preview" alt="教室座位图">
-    <div class="note">长按图片也可保存或转发。若无法直接分享，请先保存图片，再从相册发到 QQ。图片底部附有仓库地址。</div>
-    <div class="linkrow">
-      <input id="linkBox" readonly aria-label="位置链接">
-      <button id="copyLinkBtn">复制位置链接</button>
-    </div>
-    <div class="linkhint">朋友打开链接即可看到你的座位标记（需联网，首次使用请启用在线版）</div>
+    <div class="note">长按图片可保存或转发到 QQ / 微信。若无法直接分享，请先保存图片，再从相册发送。</div>
     <div class="acts">
       <button id="saveBtn">保存图片</button>
       <button class="primary" id="shareBtn">分享到 QQ 等</button>
@@ -146,11 +131,42 @@ header h1 small{display:block;font-size:11px;color:#7a837e;font-weight:400;margi
 'use strict';
 var L={};
 
-/* 1. 普通教室（左中右＋过道，沿用之前的版本） */
+/* 1. 普通大学教室（按你描述的真实形态：左中右三块座位 + 两条过道）
+   默认 10 排 × 6 座，三块各 2 座/排；桌面横条 + 独立椅，贴近大学教室。
+   排数增加时画布自动加高（app.js 的 updateGeom），桌面/过道/门不会被挤扁。 */
 L.classroom={
-  name:'普通教室', subtitle:'门 · 过道 · 我的位置 一图看清', frontLabel:'讲 台  /  黑 板（前）',
-  allowAisle:true, legendLabel:'位置：',
-  seatsFor:function(a,state,xs,dy){ var list=[]; for(var r=0;r<state.rows;r++) for(var c=0;c<xs.length;c++) list.push({x:xs[c],y:a.y+dy*(r+0.5),r:r,c:c,kind:'seat',dw:Math.min(96,a.w/Math.max(1,xs.length)-12),dh:Math.min(70,dy-14),chair:true}); return list; }
+  name:'大学教室', subtitle:'左中右三块 · 两条过道 · 大学教室', frontLabel:'讲 台  /  黑 板（前）',
+  legendLabel:'位置：',
+  drawExtra:function(c,state,L,room,W,H,txt,rr){
+    var a=L.a, dy=a.h/state.rows;
+    // 三块长桌桌面：每块一条横贯该块宽度的桌面，椅子画在桌前
+    for(var b=0;b<3;b++){
+      var bx=a.x+b*(L.bw+L.aw);
+      for(var r=0;r<state.rows;r++){
+        var ty=a.y+dy*r+dy*0.16, th=Math.max(9,Math.min(21,dy*0.28));
+        rr(c,bx+8,ty,L.bw-16,th,5); c.fillStyle='#d7e2e6'; c.fill();
+        c.lineWidth=1.4; c.strokeStyle='#bdcbd1'; c.stroke();
+      }
+    }
+    txt(c,'前排',a.x+16,a.y+16,14,'#b3a98d','bold');
+  },
+  seatsFor:function(a,state,xs,dy,W,H){
+    var list=[], aw=state.aisles?state.aisleW:0, bw=(a.w-2*aw)/3;
+    var base=Math.floor(state.cols/3), extra=state.cols%3;
+    var counts=[base+(extra>0?1:0),base+(extra>1?1:0),base];
+    for(var r=0;r<state.rows;r++){
+      var idx=0;
+      for(var b=0;b<3;b++){
+        var step=bw/Math.max(1,counts[b]);
+        for(var s=0;s<counts[b];s++){
+          list.push({x:xs[idx++], y:a.y+dy*(r+0.68), r:r, c:idx-1,
+                     kind:'seat', dw:Math.max(26,Math.min(52,step-10)),
+                     dh:Math.max(16,Math.min(34,dy*0.34)), round:6, chair:true});
+        }
+      }
+    }
+    return list;
+  }
 };
 
 /* 2. 阶梯教室（扇形排布，逐排加宽、抬高） */
@@ -293,11 +309,17 @@ window.SEAT_LAYOUTS=L;
    每个版本页 <body data-layout="classroom"> 指定布局
    ============================================================ */
 var LAYOUT = window.SEAT_LAYOUTS[document.body.dataset.layout || 'classroom'];
-var REPO_URL = 'https://github.com/jiyeguang25/seat-finder';
+var REPO_URL = '';
 
 var W=750,H=1000;
 var room={x:45,y:78,w:660,h:800};
 var FRONT=150;
+/* 画布按排数自动增高：排数越多，教室越高，保持每排座位/桌面高度恒定，不挤压其他元素 */
+function updateGeom(){
+  var h=clamp(FRONT+state.rows*55+120, 800, 1900);
+  H=Math.max(1000,h+180);
+  room={x:45,y:78,w:660,h:h};
+}
 var PALETTE=['#e5484d','#2f80ed','#27ae60','#f2994a','#9b51e0','#00b8a9','#d6249f','#455a64'];
 var cv=document.getElementById('cv'), ctx=cv.getContext('2d');
 var mode='seat', history=[], currentBlob=null, toastTimer=null;
@@ -356,7 +378,7 @@ function defaultDoors(side){
 }
 
 /* ---------- 状态 ---------- */
-var state={rows:6,cols:6,aisles:true,aisleW:58,doorSide:'left',doors:[],seats:[],people:[{id:'p1',name:'我',color:PALETTE[0]}],activeId:'p1'};
+var state={rows:10,cols:6,aisles:true,aisleW:58,doorSide:'left',doors:[],seats:[],people:[{id:'p1',name:'我',color:PALETTE[0]}],activeId:'p1'};
 state.doors=defaultDoors(state.doorSide);
 
 /* ---------- 配置持久化 / 分享链接（URL hash + localStorage） ---------- */
@@ -371,7 +393,7 @@ function saveLocal(){
 }
 function applyCfg(c){
   if(!c||typeof c!=='object') return;
-  state.rows=clampCfg(c.r,3,12,6); state.cols=clampCfg(c.c,3,12,6);
+  state.rows=clampCfg(c.r,3,20,10); state.cols=clampCfg(c.c,2,12,6);
   state.aisles=c.a?true:false;
   state.aisleW=[32,58,88].indexOf(c.w)>=0?c.w:58;
   state.doorSide=['left','right','top','bottom'].indexOf(c.d)>=0?c.d:'left';
@@ -407,7 +429,7 @@ function shareLink(){
   var base=location.href.split('#')[0];
   if(/^file:/i.test(base)||/^http:\/\/(localhost|127\.0\.0\.1)/i.test(base)){
     var key=document.body.dataset.layout||'classroom';
-    base='https://jiyeguang25.github.io/seat-finder/'+key+'.html';
+    base=location.href;
   }
   return base+'#s='+packState();
 }
@@ -425,11 +447,26 @@ function applyShareFromUrl(){
 function updateShareLink(){ var lb=document.getElementById('linkBox'); if(lb) lb.value=shareLink(); }
 
 
+
+function applyLayout(k){
+  var L=window.SEAT_LAYOUTS[k]||window.SEAT_LAYOUTS['classroom'];
+  /* 不同布局使用不同的默认排数/列数/过道偏好 */
+  var defs={classroom:[10,6,true],lecture:[10,8,false],theater:[12,14,false],
+            roundtable:[4,6,false],conference:[5,6,false],workshop:[3,5,false]};
+  var d=defs[k]||defs.classroom;
+  state.rows=d[0]; state.cols=d[1]; state.aisles=d[2];
+  state.aisleW=58; state.doorSide='left';
+  state.doors=defaultDoors(state.doorSide);
+  state.seats=[]; state.people=[{id:'p1',name:'我',color:PALETTE[0]}];
+  state.activeId='p1'; history=[];
+}
+
 /* ---------- 绘制原语 ---------- */
 function rr(c,x,y,w,h,r){ r=Math.min(r,w/2,h/2); c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
 function txt(c,s,x,y,size,color,weight){ c.font=(weight||'')+' '+size+'px system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif'; c.fillStyle=color; c.textAlign='center'; c.textBaseline='middle'; c.fillText(s,x,y); }
 
 function render(c){
+  updateGeom();
   c.clearRect(0,0,W,H);
   c.fillStyle='#fdfaf4'; c.fillRect(0,0,W,H);
   txt(c,'教室座位图',W/2,40,32,'#26302c','bold');
@@ -438,13 +475,16 @@ function render(c){
   c.save(); rr(c,W-160,20,140,32,16); c.fillStyle='#e7efe9'; c.fill();
   txt(c,LAYOUT.name,W-90,37,16,'#3d6b5a','bold'); c.restore();
 
+  var L=layout();
+  // 容纳随排数增高后的教室
+  if(room.y+room.h>H-58){ H=room.y+room.h+58; }
+
   rr(c,room.x,room.y,room.w,room.h,18); c.fillStyle='#fff'; c.fill();
   c.lineWidth=5; c.strokeStyle='#3c4d58'; c.stroke();
   // 黑板 / 讲台
   rr(c,room.x+34,room.y+24,room.w-68,92,10); c.fillStyle='#2f4f43'; c.fill();
   txt(c,LAYOUT.frontLabel||'讲 台  /  黑 板（前）',W/2,room.y+70,24,'#e8f0eb','bold');
 
-  var L=layout();
   // 过道（仅普通课堂版）
   if(state.aisles && LAYOUT.allowAisle!==false){
     [L.aisle1,L.aisle2].forEach(function(ai){
@@ -498,6 +538,8 @@ function render(c){
 
   // 图例
   var lx=room.x+18, ly=room.y+room.h+34;
+  // 图例固定放在教室下方，与门/座位不重叠
+  lx=room.x+18; ly=room.y+room.h+34;
   txt(c,LAYOUT.legendLabel||'位置：',lx,ly,18,'#7a837e','bold'); lx+=(LAYOUT.legendLabel||'位置：').length*19+16;
   state.people.forEach(function(p){
     var w=26+p.name.length*19+18;
@@ -506,14 +548,15 @@ function render(c){
     txt(c,p.name,lx+26,ly,18,'#4a5450','bold'); lx+=w;
   });
   // 页脚仓库地址
-  txt(c,REPO_URL,W/2,H-18,14,'#b9c0bb','');
+  txt(c,'教室座位图 · 离线生成',W/2,H-18,14,'#b9c0bb','');
 }
 
 function fit(){
-  /* 不依赖 CSS aspect-ratio：按容器宽度手动算 3:4 高度，兼容旧手机浏览器 */
+  updateGeom();
+  /* 按容器宽度手算高度：画布随排数变高，比例始终 = H/W */
   var avail=(cv.parentNode&&cv.parentNode.clientWidth)||cv.clientWidth||W;
   var cssW=Math.min(avail,430);
-  cv.style.width=cssW+'px'; cv.style.height=Math.round(cssW*H/W)+'px';
+  cv.style.width=cssW+'px'; cv.style.height=Math.round(cssW*H/W)+'px'; cv.style.aspectRatio='auto';
   var r=cv.getBoundingClientRect(), dpr=Math.min(window.devicePixelRatio||1,3);
   var nw=Math.max(1,Math.round(r.width*dpr)), nh=Math.max(1,Math.round(r.height*dpr));
   if(cv.width!==nw||cv.height!==nh){ cv.width=nw; cv.height=nh; }
@@ -526,12 +569,16 @@ cv.addEventListener('pointerdown',function(e){
   if(mode==='seat'){
     if(p.x<room.x||p.x>room.x+room.w||p.y<room.y+FRONT||p.y>room.y+room.h){ toast('请点在座位区域'); return; }
     var d=nearestDesk(p.x,p.y); if(!d){ toast('这里没有座位'); return; }
-    pushHistory();
-    var idx=state.seats.findIndex(function(s){ var sd=nearestDesk(s.x,s.y); return sd&&sd.x===d.x&&sd.y===d.y; });
     var per=state.people.find(function(q){ return q.id===state.activeId; });
-    if(idx>=0) state.seats[idx]={x:d.x,y:d.y,name:per.name,color:per.color};
+    // 每个人只保留一个座位：重复点击=移动该人的位置，不会多次标记
+    var mine=state.seats.findIndex(function(s){ return s.name===per.name; });
+    var there=state.seats.findIndex(function(s){ return s.name!==per.name&&s.x===d.x&&s.y===d.y; });
+    if(there>=0){ toast('这个位置已经是'+state.seats[there].name+'了'); return; }
+    if(mine>=0&&state.seats[mine].x===d.x&&state.seats[mine].y===d.y){ toast(per.name+'已经在这个位置'); return; }
+    pushHistory();
+    if(mine>=0) state.seats[mine]={x:d.x,y:d.y,name:per.name,color:per.color};
     else state.seats.push({x:d.x,y:d.y,name:per.name,color:per.color});
-    toast('已标记：'+per.name);
+    toast(mine>=0?'已把'+per.name+'移到新位置':'已标记：'+per.name);
   } else if(mode==='door'){
     pushHistory(); state.doorSide=nearestWallSide(p.x,p.y); state.doors=defaultDoors(state.doorSide);
     toast('门已设在'+sideName(state.doorSide)+'（两个，靠边）');
@@ -591,12 +638,12 @@ function syncUI(){
   var vt=document.getElementById('versionTag'); if(vt) vt.textContent=LAYOUT.name;
 }
 function commitCfg(){ saveLocal(); updateShareLink(); }
-function changeGrid(which,delta){ pushHistory(); if(which==='rows') state.rows=clamp(state.rows+delta,3,12); else state.cols=clamp(state.cols+delta,3,12); syncUI(); commitCfg(); fit(); }
+function changeGrid(which,delta){ pushHistory(); if(which==='rows') state.rows=clamp(state.rows+delta,3,20); else state.cols=clamp(state.cols+delta,2,12); syncUI(); commitCfg(); fit(); }
 document.getElementById('rowsBtn').onclick=function(){ changeGrid('rows',1); };
 document.getElementById('colsBtn').onclick=function(){ changeGrid('cols',1); };
 [['rowsBtn','rows'],['colsBtn','cols']].forEach(function(pair){
   var el=document.getElementById(pair[0]), tm={};
-  el.addEventListener('pointerdown',function(){ tm[pair[0]]=setTimeout(function(){ pushHistory(); if(pair[1]==='rows') state.rows=clamp(state.rows-1,3,12); else state.cols=clamp(state.cols-1,3,12); syncUI(); commitCfg(); fit(); toast('已减少'); },600); });
+  el.addEventListener('pointerdown',function(){ tm[pair[0]]=setTimeout(function(){ pushHistory(); if(pair[1]==='rows') state.rows=clamp(state.rows-1,3,20); else state.cols=clamp(state.cols-1,2,12); syncUI(); commitCfg(); fit(); toast('已减少'); },600); });
   var cancel=function(){ clearTimeout(tm[pair[0]]); };
   el.addEventListener('pointerup',cancel); el.addEventListener('pointerleave',cancel); el.addEventListener('pointercancel',cancel);
 });
@@ -616,12 +663,13 @@ document.getElementById('nameOk').onclick=function(){
 };
 document.getElementById('nameInput').addEventListener('keydown',function(e){ if(e.key==='Enter') document.getElementById('nameOk').click(); });
 document.getElementById('helpBtn').onclick=function(){
-  alert('使用说明\n\n1. 门：默认在左侧靠边的两个；点「🚪 门在」可切到左/右/前/后侧，或选「门（两侧）」模式点教室的墙\n2. 讲台/黑板已画在教室前方，无需再选电脑\n3. 选「我的座位」→ 点座位标记（可“＋加同学”标记多人）\n4. 点「生成图片」→ 保存图片或分享到 QQ\n\n排数/列数：点击增加，长按减少。\n过道：可开关、切换宽窄（课堂版）；阶梯/会议版为中央通道。\n\n开源地址：'+REPO_URL);
+  alert('使用说明\n\n1. 门：默认在左侧靠边的两个；点「🚪 门在」可切到左/右/前/后侧，或选「门（两侧）」模式点教室的墙\n2. 讲台/黑板已画在教室前方，无需再选电脑\n3. 选「我的座位」→ 点座位标记（可“＋加同学”标记多人）\n4. 点「生成图片」→ 保存图片或分享到 QQ\n\n排数/列数：点击增加，长按减少。\n过道：可开关、切换宽窄（课堂版）；阶梯/会议版为中央通道。');
 };
-document.getElementById('repoBtn').onclick=function(){ window.open(REPO_URL,'_blank'); };
+var repoBtnTmp=document.getElementById('repoBtn'); if(repoBtnTmp) repoBtnTmp.onclick=function(){};
 
 /* ---------- 生成 / 分享 ---------- */
 function toBlob(){
+  updateGeom();
   var c=document.createElement('canvas'); c.width=W*2; c.height=H*2;
   var x=c.getContext('2d'); x.setTransform(2,0,0,2,0,0); render(x);
   return new Promise(function(res){
@@ -648,6 +696,8 @@ document.getElementById('genBtn').onclick=async function(){
   if(!currentBlob){ toast('图片生成失败，请换用系统浏览器打开'); return; }
   document.getElementById('preview').src=URL.createObjectURL(currentBlob);
   updateShareLink();
+  clearTimeout(toastTimer);
+  document.getElementById('toast').classList.remove('show');
   document.getElementById('modal').classList.remove('hidden');
 };
 document.getElementById('backBtn').onclick=function(){ document.getElementById('modal').classList.add('hidden'); };
@@ -656,11 +706,11 @@ document.getElementById('shareBtn').onclick=async function(){
   if(!currentBlob) return;
   var file=new File([currentBlob],'教室座位图.png',{type:'image/png'});
   if(navigator.canShare && navigator.canShare({files:[file]})){
-    try{ await navigator.share({files:[file],title:'教室座位',text:'我在教室的位置 · 位置链接：'+shareLink()}); }
+    try{ await navigator.share({files:[file],title:'教室座位',text:'我在教室的位置'}); }
     catch(e){ if(e.name!=='AbortError'){ download(currentBlob); toast('已保存，请从相册分享'); } }
   } else { download(currentBlob); toast('已保存，请从相册分享到QQ'); }
 };
-document.getElementById('copyLinkBtn').onclick=function(){
+var copyLinkTmp=document.getElementById('copyLinkBtn'); if(copyLinkTmp) copyLinkTmp.onclick=function(){
   var lb=document.getElementById('linkBox'); if(!lb) return;
   var ok=false;
   try{ lb.select(); if(lb.setSelectionRange) lb.setSelectionRange(0,lb.value.length); ok=document.execCommand('copy'); }catch(e){}
@@ -679,7 +729,14 @@ document.getElementById('modal').addEventListener('click',function(e){ if(e.targ
     if(k===document.body.dataset.layout) o.selected=true;
     sel.appendChild(o);
   });
-  sel.addEventListener('change',function(){ if(sel.value) location.href=sel.value; });
+  sel.addEventListener('change',function(){
+    var k=String(sel.value||'').replace(/\.html$/,''); if(!k||!window.SEAT_LAYOUTS[k]) return;
+    document.body.dataset.layout=k;
+    LAYOUT=window.SEAT_LAYOUTS[k];
+    applyLayout(k);
+    syncUI(); requestAnimationFrame(fit);
+    toast('已切换：'+LAYOUT.name);
+  });
 })();
 
 if(!applyShareFromUrl()) loadLocal();
@@ -690,15 +747,18 @@ if(window.ResizeObserver) new ResizeObserver(fit).observe(cv);
 
 </script>
 <script>
+/* 离线版帮助说明：覆盖 app.js 的六版本说明 */
 document.getElementById('helpBtn').onclick=function(){
   var L=window.SEAT_LAYOUTS[document.body.dataset.layout||'classroom'];
-  window.alert('座位图使用说明（单文件版 · 仅含「'+L.name+'」布局）\n\n'
-    +'1. 用「门（两侧）」模式点教室墙边可移动门；再用「🚪 门在」切换门的侧边。\n'
-    +'2. 用「🪑 我的座位」模式点座位，标记你坐的位置。\n'
-    +'3. 「＋ 加同学」输入名字，可在图上标出朋友的位置。\n'
-    +'4. 可调排数、列数、过道开关与宽窄。\n'
-    +'5. 点「生成图片」→ 保存或转发到 QQ / 微信。\n\n'
-    +'本文件为自包含单文件版，离线可用。其它布局请到仓库下载对应 HTML。');
+  window.alert('座位图使用说明（离线版）\n\n'
+    +'当前布局：'+L.name+'\n\n'
+    +'1. 顶部下拉可切换 6 种教室/会议布局。\n'
+    +'2. 选「🚪 门（两侧）」点墙边可移动门；用「🚪 门在」切换门的侧边。\n'
+    +'3. 选「🪑 我的座位」点座位，标记你坐的位置；「＋加同学」可标出朋友位置。\n'
+    +'4. 可调排数（3–20）、列数（3–12）、过道开关与宽窄；大学教室为左中右三块+两条过道，默认 10 排×6 座。画布会随排数自动变高，不挤压桌面和过道。\n'
+    +'5. 点「生成图片」→ 保存或转发到 QQ / 微信。\n'
+    +'6. 「我」只能标一个位置，重复点同一人是移动，点已被占的座位会提示。\n\n'
+    +'本文件完全离线：所有数据只在你手机里，不联网、不上传。');
 };
 </script>
 </body>
