@@ -157,6 +157,10 @@ function render(c){
 }
 
 function fit(){
+  /* 不依赖 CSS aspect-ratio：按容器宽度手动算 3:4 高度，兼容旧手机浏览器 */
+  var avail=(cv.parentNode&&cv.parentNode.clientWidth)||cv.clientWidth||W;
+  var cssW=Math.min(avail,430);
+  cv.style.width=cssW+'px'; cv.style.height=Math.round(cssW*H/W)+'px';
   var r=cv.getBoundingClientRect(), dpr=Math.min(window.devicePixelRatio||1,3);
   var nw=Math.max(1,Math.round(r.width*dpr)), nh=Math.max(1,Math.round(r.height*dpr));
   if(cv.width!==nw||cv.height!==nh){ cv.width=nw; cv.height=nh; }
@@ -266,7 +270,17 @@ document.getElementById('repoBtn').onclick=function(){ window.open(REPO_URL,'_bl
 function toBlob(){
   var c=document.createElement('canvas'); c.width=W*2; c.height=H*2;
   var x=c.getContext('2d'); x.setTransform(2,0,0,2,0,0); render(x);
-  return new Promise(function(res){ c.toBlob(function(b){ res(b); },'image/png'); });
+  return new Promise(function(res){
+    if(c.toBlob){ c.toBlob(function(b){ res(b); },'image/png'); return; }
+    /* 旧浏览器（部分国产/安卓 WebView）无 toBlob：用 toDataURL 转 Blob */
+    try{
+      var du=c.toDataURL('image/png'), parts=du.split(',');
+      var mime=(parts[0].match(/:(.*?);/)||[])[1]||'image/png';
+      var bin=atob(parts[1]), len=bin.length, u8=new Uint8Array(len);
+      while(len--){ u8[len]=bin.charCodeAt(len); }
+      res(new Blob([u8],{type:mime}));
+    }catch(e){ res(null); }
+  });
 }
 function download(blob){
   var url=URL.createObjectURL(blob), a=document.createElement('a');
@@ -277,6 +291,7 @@ document.getElementById('genBtn').onclick=async function(){
   if(!state.seats.length){ toast('先点击座位标记至少一个人的位置'); return; }
   document.getElementById('nameBox').classList.add('hidden');
   currentBlob=await toBlob();
+  if(!currentBlob){ toast('图片生成失败，请换用系统浏览器打开'); return; }
   document.getElementById('preview').src=URL.createObjectURL(currentBlob);
   document.getElementById('modal').classList.remove('hidden');
 };
