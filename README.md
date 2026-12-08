@@ -105,3 +105,11 @@ python gen_pages.py
 功能思路参考了 [seating-chart-5000](https://github.com/michielvgrootel-afk/seating-chart-5000) 等排座项目，代码为从零编写，未复制其代码。
 
 Released under the [MIT License](LICENSE).
+
+## 更新记录
+- **v1.0.1（2026-12-08）**：修复旧手机浏览器不显示按钮/图片的问题（CSS 变量改为字面色值），修复「加同学」与「生成图片」弹窗可同时出现的层叠问题；所有单文件版已同步修复，重新下载即可。
+- v1.0.0：首发 6 种布局。
+
+## 已知限制
+- 座位为示意图，不按真实教室尺寸精确还原。
+- 单文件版只含当前布局；需要其它布局请下载对应 HTML。
