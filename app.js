@@ -14,7 +14,9 @@ var FRONT=150;
 /* 画布按排数自动增高：排数越多，教室越高，保持每排座位/桌面高度恒定，不挤压其他元素 */
 function updateGeom(){
   var h=clamp(FRONT+state.rows*55+120, 800, 1900);
-  H=Math.max(1000,h+180);
+  // 画布底部留出图例空间：按人数估算最多占几行（每行 34px，每行约 12 人）
+  var legRows=Math.ceil((state.people.length+2)/6);
+  H=Math.max(1000,h+180,room.y+h+34+legRows*34+34);
   room={x:45,y:78,w:660,h:h};
 }
 var PALETTE=['#e5484d','#2f80ed','#27ae60','#f2994a','#9b51e0','#00b8a9','#d6249f','#455a64'];
@@ -75,7 +77,7 @@ function defaultDoors(side){
 }
 
 /* ---------- 状态 ---------- */
-var state={rows:10,cols:6,aisles:true,aisleW:58,doorSide:'left',doors:[],seats:[],people:[{id:'p1',name:'我',color:PALETTE[0]}],activeId:'p1'};
+var state={rows:10,cols:6,aisles:true,aisleW:58,doorSide:'left',doors:[],seats:[],people:[{id:'p1',name:'我',color:PALETTE[0]}],activeId:'p1',showNumbers:false};
 state.doors=defaultDoors(state.doorSide);
 
 /* ---------- 配置持久化 / 分享链接（URL hash + localStorage） ---------- */
@@ -83,10 +85,12 @@ var LS_CFG='seatfinder.cfg', LAYOUT_KEYS=['classroom','lecture','theater','round
 function isStandalone(){ return !document.querySelector('script[src="layouts.js"]'); }
 function b64urlEnc(str){ var b=btoa(encodeURIComponent(str)); return b.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
 function b64urlDec(s){ s=s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4)s+='='; return decodeURIComponent(atob(s)); }
-function clampCfg(v,a,b,d){ v=parseInt(v,10); return isNaN(v)?d:clamp(v,a,b); }
+function clampCfg(v,a,b,d){ v=Number(v); if(!isFinite(v)) return d; v=Math.round(v); return Math.max(a,Math.min(b,v)); }
 function layoutIndex(){ var i=LAYOUT_KEYS.indexOf(document.body.dataset.layout||'classroom'); return i<0?0:i; }
 function saveLocal(){
-  try{ localStorage.setItem(LS_CFG, JSON.stringify({r:state.rows,c:state.cols,a:state.aisles?1:0,w:state.aisleW,d:state.doorSide,L:layoutIndex()})); }catch(e){}
+  try{ localStorage.setItem(LS_CFG, JSON.stringify({r:state.rows,c:state.cols,a:state.aisles?1:0,w:state.aisleW,d:state.doorSide,L:layoutIndex(),n:state.showNumbers?1:0,
+    p:state.people.map(function(p){return [p.name,p.color];}),
+    s:state.seats.map(function(s){return [Math.round(s.x),Math.round(s.y),s.name];})})); }catch(e){}
 }
 function caps(){ return LAYOUT.caps||{rows:[3,20],cols:[2,12],aisle:true}; }
 function applyCfg(c){
@@ -98,19 +102,29 @@ function applyCfg(c){
   state.aisleW=[32,58,88].indexOf(c.w)>=0?c.w:58;
   state.doorSide=['left','right','top','bottom'].indexOf(c.d)>=0?c.d:'left';
   state.doors=defaultDoors(state.doorSide);
+  state.showNumbers=!!c.n;
+  if(Array.isArray(c.p)){
+    var by={};
+    state.people=c.p.slice(0,20).map(function(a,i){ var nm=String(a[0]||('同学'+(i+1))).slice(0,6); var col=/^#[0-9a-fA-F]{6}$/.test(a[1])?a[1]:PALETTE[i%PALETTE.length]; by[nm]=col; return {id:'p'+(i+1),name:nm,color:col}; });
+    if(!state.people.length) state.people=[{id:'p1',name:'我',color:PALETTE[0]}];
+    state.activeId=state.people[0].id;
+    updateGeom(); // 按恢复后的排数/人数重算 H，否则高排数的 y 会被旧 H 截断
+    if(Array.isArray(c.s)) state.seats=c.s.slice(0,20).map(function(a){ return {x:clampCfg(a[0],0,W,0),y:clampCfg(a[1],0,H,0),name:String(a[2]||'').slice(0,6),color:by[a[2]]||PALETTE[0]}; });
+  }
 }
 function loadLocal(){ try{ var raw=localStorage.getItem(LS_CFG); if(raw) applyCfg(JSON.parse(raw)); }catch(e){} }
 function packState(){
   var people=state.people.map(function(p){ return [p.name,p.color]; });
   var seats=state.seats.map(function(s){ return [Math.round(s.x),Math.round(s.y),s.name]; });
   return b64urlEnc(JSON.stringify({
-    v:1,L:layoutIndex(),r:state.rows,c:state.cols,a:state.aisles?1:0,w:state.aisleW,d:state.doorSide,
+    v:1,L:layoutIndex(),r:state.rows,c:state.cols,a:state.aisles?1:0,w:state.aisleW,d:state.doorSide,n:state.showNumbers?1:0,
     p:people,s:seats
   }));
 }
 function unpackState(packed){ try{ var o=JSON.parse(b64urlDec(packed)); if(!o||o.v!==1) return null; return o; }catch(e){ return null; } }
 function applyPacked(o){
-  applyCfg(o);
+  applyCfg(o); // 内含 updateGeom，H 已按恢复的人/排数重算
+
   var byName={};
   state.people=(o.p||[]).slice(0,20).map(function(arr,i){
     var nm=String(arr[0]||('同学'+(i+1))).slice(0,6);
@@ -203,7 +217,10 @@ function render(c){
       if(s.chair){
         c.fillStyle='#dbe4e8'; rr(c,s.x-dw/2+6,s.y+dh/2-2,dw-12,8,4); c.fill();
       }
-      if(s.label) txt(c,s.label,s.x,s.y,Math.min(15,dw/3.4),'#9aa8ae','bold');
+      // 座位编号（如 3-2）：排号-座号，方便口头告知朋友
+      if(state.showNumbers && typeof s.r==='number' && typeof s.c==='number'){
+        txt(c,(s.r+1)+'-'+(s.c+1),s.x,s.y,Math.min(13,dw/2.8),'#7f8c94','bold');
+      } else if(s.label) txt(c,s.label,s.x,s.y,Math.min(15,dw/3.4),'#9aa8ae','bold');
     }
   });
 
@@ -280,7 +297,7 @@ cv.addEventListener('pointerdown',function(e){
     pushHistory(); state.doorSide=nearestWallSide(p.x,p.y); state.doors=defaultDoors(state.doorSide);
     toast('门已设在'+sideName(state.doorSide)+'（两个，靠边）');
   }
-  syncUI(); fit();
+  syncUI(); commitCfg(); fit();
 });
 
 document.querySelectorAll('.mode').forEach(function(b){
@@ -301,7 +318,7 @@ function renderPeople(){
         pushHistory(); state.people=state.people.filter(function(q){ return q.id!==e.target.dataset.del; });
         if(state.activeId===e.target.dataset.del) state.activeId=state.people[0].id;
         state.seats=state.seats.filter(function(s){ return state.people.some(function(q){ return q.name===s.name; }); });
-        syncUI(); fit(); return;
+        syncUI(); commitCfg(); fit(); return;
       }
       state.activeId=p.id; mode='seat';
       document.querySelectorAll('.mode').forEach(function(x){ x.classList.toggle('on',x.dataset.m==='seat'); });
@@ -343,6 +360,9 @@ function syncUI(){
   var w=state.aisleW;
   document.getElementById('aisleWVal').textContent=w<45?'窄':w<70?'中':'宽';
   document.getElementById('doorSideVal').textContent=sideName(state.doorSide);
+  var nb=document.getElementById('numBtn'), nv=document.getElementById('numVal');
+  if(nb) nb.classList.toggle('on',!!state.showNumbers);
+  if(nv) nv.textContent=state.showNumbers?'开':'关';
   // 各布局自定义标签/提示（列数在圆桌=每桌人数、培训室=桌数等）
   var cp=caps();
   var cl=document.getElementById('colsLabel'); if(cl) cl.textContent=(cp.colLabel||'列数')+'：';
@@ -380,13 +400,18 @@ document.getElementById('nameOk').onclick=function(){
   pushHistory(); var id='p'+Date.now();
   state.people.push({id:id,name:v,color:PALETTE[state.people.length%PALETTE.length]}); state.activeId=id; mode='seat';
   document.querySelectorAll('.mode').forEach(function(x){ x.classList.toggle('on',x.dataset.m==='seat'); });
-  document.getElementById('nameBox').classList.add('hidden'); syncUI(); fit(); toast('已添加 '+v);
+  document.getElementById('nameBox').classList.add('hidden'); syncUI(); commitCfg(); fit(); toast('已添加 '+v);
 };
 document.getElementById('nameInput').addEventListener('keydown',function(e){ if(e.key==='Enter') document.getElementById('nameOk').click(); });
 document.getElementById('helpBtn').onclick=function(){
   alert('使用说明\n\n1. 门：默认在左侧靠边的两个；点「🚪 门在」可切到左/右/前/后侧，或选「门（两侧）」模式点教室的墙\n2. 讲台/黑板已画在教室前方，无需再选电脑\n3. 选「我的座位」→ 点座位标记（可“＋加同学”标记多人）\n4. 点「生成图片」→ 保存图片或分享到 QQ\n\n排数/列数：点击增加，长按减少。\n过道：可开关、切换宽窄（课堂版）；阶梯/会议版为中央通道。\n\n开源地址：'+REPO_URL);
 };
 document.getElementById('repoBtn').onclick=function(){ window.open(REPO_URL,'_blank'); };
+
+/* ---------- 座位编号开关 ---------- */
+document.getElementById('numBtn').onclick=function(){
+  state.showNumbers=!state.showNumbers; saveLocal(); syncUI(); toast(state.showNumbers?'座位编号已开':'座位编号已关');
+};
 
 /* ---------- 生成 / 分享 ---------- */
 function toBlob(){
