@@ -255,13 +255,24 @@ cv.addEventListener('pointerdown',function(e){
     var per=state.people.find(function(q){ return q.id===state.activeId; });
     // 每个人只保留一个座位：重复点击=移动该人的位置，不会多次标记
     var mine=state.seats.findIndex(function(s){ return s.name===per.name; });
-    var there=state.seats.findIndex(function(s){ return s.name!==per.name&&s.x===d.x&&s.y===d.y; });
-    if(there>=0){ toast('这个位置已经是'+state.seats[there].name+'了'); return; }
-    if(mine>=0&&state.seats[mine].x===d.x&&state.seats[mine].y===d.y){ toast(per.name+'已经在这个位置'); return; }
-    pushHistory();
-    if(mine>=0) state.seats[mine]={x:d.x,y:d.y,name:per.name,color:per.color};
-    else state.seats.push({x:d.x,y:d.y,name:per.name,color:per.color});
-    toast(mine>=0?'已把'+per.name+'移到新位置':'已标记：'+per.name);
+    // 彩蛋：把人标记到桌面上时的隐藏提示（重复点同一位置也会触发）
+    if(d.kind==='table'){
+      var already=state.seats.some(function(s){ return s.name===per.name&&s.x===d.x&&s.y===d.y; });
+      if(!already){
+        pushHistory();
+        if(mine>=0) state.seats[mine]={x:d.x,y:d.y,name:per.name,color:per.color};
+        else state.seats.push({x:d.x,y:d.y,name:per.name,color:per.color});
+      }
+      toast('怎么能上桌呢？'); eggTaps++; updateEggHint();
+    } else {
+      var there=state.seats.findIndex(function(s){ return s.name!==per.name&&s.x===d.x&&s.y===d.y; });
+      if(there>=0){ toast('这个位置已经是'+state.seats[there].name+'了'); return; }
+      if(mine>=0&&state.seats[mine].x===d.x&&state.seats[mine].y===d.y){ toast(per.name+'已经在这个位置'); return; }
+      pushHistory();
+      if(mine>=0) state.seats[mine]={x:d.x,y:d.y,name:per.name,color:per.color};
+      else state.seats.push({x:d.x,y:d.y,name:per.name,color:per.color});
+      toast(mine>=0?'已把'+per.name+'移到新位置':'已标记：'+per.name); eggTaps=0; updateEggHint();
+    }
   } else if(mode==='door'){
     pushHistory(); state.doorSide=nearestWallSide(p.x,p.y); state.doors=defaultDoors(state.doorSide);
     toast('门已设在'+sideName(state.doorSide)+'（两个，靠边）');
@@ -303,12 +314,21 @@ function renderPeople(){
   });
   wrap.appendChild(add);
 }
+var eggTaps=0;
+function updateEggHint(){
+  var e=document.getElementById('eggHint'); if(!e) return;
+  if(eggTaps>=3){ e.innerHTML='<br>↑ 新技能：上桌（物理）。恭喜发现彩蛋。'; }
+  else if(eggTaps>0){ e.innerHTML='<br>↑ 嗯？你刚把人放到桌子上了？'; }
+  else e.innerHTML='';
+}
 function updateHint(){
   var h=document.getElementById('hint');
+  updateEggHint();
   if(mode==='seat'){
     var p=state.people.find(function(q){return q.id===state.activeId;});
-    h.innerHTML='点击<b>座位</b>标记 <b>'+p.name+'</b> 的位置（可切换同学继续标记）';
-  } else h.innerHTML='点击教室<b>任意一侧的墙</b>，两个门会自动落在该侧靠边处';
+    h.innerHTML='点击<b>座位</b>标记 <b>'+p.name+'</b> 的位置（可切换同学继续标记）<span class="egg" id="eggHint"></span>';
+  } else h.innerHTML='点击教室<b>任意一侧的墙</b>，两个门会自动落在该侧靠边处<span class="egg" id="eggHint"></span>';
+  updateEggHint();
 }
 function syncUI(){
   renderPeople(); updateHint();

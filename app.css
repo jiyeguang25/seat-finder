@@ -12,6 +12,7 @@ header h1 small{display:block;font-size:11px;color:#7a837e;font-weight:400;margi
 #cv{display:block;width:100%;max-width:430px;height:auto;touch-action:manipulation;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.10)}
 #hint{flex:0 0 auto;text-align:center;font-size:12.5px;color:#7a837e;padding:6px 16px 2px;min-height:26px}
 #hint b{color:#3d6b5a}
+#hint .egg{color:#b07d3a;font-style:italic}
 .bar{flex:0 0 auto;padding:6px 14px}
 #modes{display:flex;gap:8px}
 .mode{flex:1;border:1.5px solid #e3e0d8;background:#fff;border-radius:12px;padding:10px 4px;text-align:center;font-size:14px;font-weight:600;color:#26302c;transition:.15s;cursor:pointer}
