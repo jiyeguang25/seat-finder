@@ -112,6 +112,7 @@ __CSS__
     <button id="aisleBtn">🛤️ 过道：<span id="aisleVal">开</span></button>
     <button id="aisleWBtn">↔ 过道宽：<span id="aisleWVal">中</span></button>
     <button id="doorSideBtn">🚪 门在：<span id="doorSideVal">左侧</span></button>
+    <button id="numBtn">#️⃣ 座位编号：<span id="numVal">关</span></button>
   </div>
 
   <div id="colsHint" class="cols-hint">每排座位数量</div>
@@ -158,7 +159,9 @@ document.getElementById('helpBtn').onclick=function(){
     +'3. 选「🪑 我的座位」点座位，标记你坐的位置；「＋加同学」可标出朋友位置。\\n'
     +'4. 可调排数（3–20）、列数（3–12）、过道开关与宽窄；大学教室为左中右三块+两条过道，默认 10 排×6 座。画布会随排数自动变高，不挤压桌面和过道。\\n'
     +'5. 点「生成图片」→ 保存或转发到 QQ / 微信。\\n'
-    +'6. 「我」只能标一个位置，重复点同一人是移动，点已被占的座位会提示。\\n\\n'
+    +'6. 「我」只能标一个位置，重复点同一人是移动，点已被占的座位会提示。\\n'
+    +'7. 点「#️⃣ 座位编号」可在座位上显示「排-座」号（如 3-2），发图后说「我在 3-2」朋友一眼就能找到。\\n'
+    +'8. 标记的人与座位会自动保存在本机，刷新/误关不丢；清空重来会删除。\\n\\n'
     +'本文件完全离线：所有数据只在你手机里，不联网、不上传。');
 };
 </script>
