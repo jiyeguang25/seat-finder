@@ -209,7 +209,11 @@ function renderPeople(){
     wrap.appendChild(el);
   });
   var add=document.createElement('div'); add.className='chip add'; add.textContent='＋ 加同学';
-  add.addEventListener('click',function(){ document.getElementById('nameBox').classList.remove('hidden'); document.getElementById('nameInput').value=''; document.getElementById('nameInput').focus(); });
+  add.addEventListener('click',function(){
+    document.getElementById('modal').classList.add('hidden');
+    document.getElementById('nameBox').classList.remove('hidden');
+    document.getElementById('nameInput').value=''; document.getElementById('nameInput').focus();
+  });
   wrap.appendChild(add);
 }
 function updateHint(){
@@ -271,6 +275,7 @@ function download(blob){
 }
 document.getElementById('genBtn').onclick=async function(){
   if(!state.seats.length){ toast('先点击座位标记至少一个人的位置'); return; }
+  document.getElementById('nameBox').classList.add('hidden');
   currentBlob=await toBlob();
   document.getElementById('preview').src=URL.createObjectURL(currentBlob);
   document.getElementById('modal').classList.remove('hidden');
