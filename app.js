@@ -115,7 +115,15 @@ function applyPacked(o){
   state.activeId=state.people[0].id;
 }
 function readHash(){ var m=(location.hash||'').match(/[#&]s=([^&]+)/); return m?m[1]:null; }
-function shareLink(){ return location.href.split('#')[0]+'#s='+packState(); }
+function shareLink(){
+  /* 在线版：用当前页面地址；本地 file:// 或 localhost：指向 GitHub Pages 在线版，朋友才能打开 */
+  var base=location.href.split('#')[0];
+  if(/^file:/i.test(base)||/^http:\/\/(localhost|127\.0\.0\.1)/i.test(base)){
+    var key=document.body.dataset.layout||'classroom';
+    base='https://jiyeguang25.github.io/seat-finder/'+key+'.html';
+  }
+  return base+'#s='+packState();
+}
 function applyShareFromUrl(){
   var packed=readHash(); if(!packed) return false;
   var o=unpackState(packed); if(!o) return false;
