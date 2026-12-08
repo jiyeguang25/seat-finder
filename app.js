@@ -72,6 +72,64 @@ function defaultDoors(side){
 var state={rows:6,cols:6,aisles:true,aisleW:58,doorSide:'left',doors:[],seats:[],people:[{id:'p1',name:'我',color:PALETTE[0]}],activeId:'p1'};
 state.doors=defaultDoors(state.doorSide);
 
+/* ---------- 配置持久化 / 分享链接（URL hash + localStorage） ---------- */
+var LS_CFG='seatfinder.cfg', LAYOUT_KEYS=['classroom','lecture','theater','roundtable','conference','workshop'];
+function isStandalone(){ return !document.querySelector('script[src="layouts.js"]'); }
+function b64urlEnc(str){ var b=btoa(encodeURIComponent(str)); return b.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+function b64urlDec(s){ s=s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4)s+='='; return decodeURIComponent(atob(s)); }
+function clampCfg(v,a,b,d){ v=parseInt(v,10); return isNaN(v)?d:clamp(v,a,b); }
+function layoutIndex(){ var i=LAYOUT_KEYS.indexOf(document.body.dataset.layout||'classroom'); return i<0?0:i; }
+function saveLocal(){
+  try{ localStorage.setItem(LS_CFG, JSON.stringify({r:state.rows,c:state.cols,a:state.aisles?1:0,w:state.aisleW,d:state.doorSide,L:layoutIndex()})); }catch(e){}
+}
+function applyCfg(c){
+  if(!c||typeof c!=='object') return;
+  state.rows=clampCfg(c.r,3,12,6); state.cols=clampCfg(c.c,3,12,6);
+  state.aisles=c.a?true:false;
+  state.aisleW=[32,58,88].indexOf(c.w)>=0?c.w:58;
+  state.doorSide=['left','right','top','bottom'].indexOf(c.d)>=0?c.d:'left';
+  state.doors=defaultDoors(state.doorSide);
+}
+function loadLocal(){ try{ var raw=localStorage.getItem(LS_CFG); if(raw) applyCfg(JSON.parse(raw)); }catch(e){} }
+function packState(){
+  var people=state.people.map(function(p){ return [p.name,p.color]; });
+  var seats=state.seats.map(function(s){ return [Math.round(s.x),Math.round(s.y),s.name]; });
+  return b64urlEnc(JSON.stringify({
+    v:1,L:layoutIndex(),r:state.rows,c:state.cols,a:state.aisles?1:0,w:state.aisleW,d:state.doorSide,
+    p:people,s:seats
+  }));
+}
+function unpackState(packed){ try{ var o=JSON.parse(b64urlDec(packed)); if(!o||o.v!==1) return null; return o; }catch(e){ return null; } }
+function applyPacked(o){
+  applyCfg(o);
+  var byName={};
+  state.people=(o.p||[]).slice(0,20).map(function(arr,i){
+    var nm=String(arr[0]||('同学'+(i+1))).slice(0,6);
+    var col=/^#[0-9a-fA-F]{6}$/.test(arr[1])?arr[1]:PALETTE[i%PALETTE.length];
+    byName[nm]=col; return {id:'p'+(i+1),name:nm,color:col};
+  });
+  if(!state.people.length) state.people=[{id:'p1',name:'我',color:PALETTE[0]}];
+  state.seats=(o.s||[]).slice(0,20).map(function(arr){
+    return {x:clampCfg(arr[0],0,W,0),y:clampCfg(arr[1],0,H,0),name:String(arr[2]||'').slice(0,6),color:byName[arr[2]]||PALETTE[0]};
+  });
+  state.activeId=state.people[0].id;
+}
+function readHash(){ var m=(location.hash||'').match(/[#&]s=([^&]+)/); return m?m[1]:null; }
+function shareLink(){ return location.href.split('#')[0]+'#s='+packState(); }
+function applyShareFromUrl(){
+  var packed=readHash(); if(!packed) return false;
+  var o=unpackState(packed); if(!o) return false;
+  if(typeof o.L==='number'&&o.L>=0&&o.L<LAYOUT_KEYS.length){
+    var key=LAYOUT_KEYS[o.L], cur=document.body.dataset.layout||'classroom';
+    if(key!==cur&&!isStandalone()&&document.getElementById('versionSel')){
+      location.href=key+'.html#s='+packed; return true;
+    }
+  }
+  applyPacked(o); return true;
+}
+function updateShareLink(){ var lb=document.getElementById('linkBox'); if(lb) lb.value=shareLink(); }
+
+
 /* ---------- 绘制原语 ---------- */
 function rr(c,x,y,w,h,r){ r=Math.min(r,w/2,h/2); c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
 function txt(c,s,x,y,size,color,weight){ c.font=(weight||'')+' '+size+'px system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif'; c.fillStyle=color; c.textAlign='center'; c.textBaseline='middle'; c.fillText(s,x,y); }
@@ -237,20 +295,21 @@ function syncUI(){
   document.getElementById('doorSideVal').textContent=sideName(state.doorSide);
   var vt=document.getElementById('versionTag'); if(vt) vt.textContent=LAYOUT.name;
 }
-function changeGrid(which,delta){ pushHistory(); if(which==='rows') state.rows=clamp(state.rows+delta,3,12); else state.cols=clamp(state.cols+delta,3,12); syncUI(); fit(); }
+function commitCfg(){ saveLocal(); updateShareLink(); }
+function changeGrid(which,delta){ pushHistory(); if(which==='rows') state.rows=clamp(state.rows+delta,3,12); else state.cols=clamp(state.cols+delta,3,12); syncUI(); commitCfg(); fit(); }
 document.getElementById('rowsBtn').onclick=function(){ changeGrid('rows',1); };
 document.getElementById('colsBtn').onclick=function(){ changeGrid('cols',1); };
 [['rowsBtn','rows'],['colsBtn','cols']].forEach(function(pair){
   var el=document.getElementById(pair[0]), tm={};
-  el.addEventListener('pointerdown',function(){ tm[pair[0]]=setTimeout(function(){ pushHistory(); if(pair[1]==='rows') state.rows=clamp(state.rows-1,3,12); else state.cols=clamp(state.cols-1,3,12); syncUI(); fit(); toast('已减少'); },600); });
+  el.addEventListener('pointerdown',function(){ tm[pair[0]]=setTimeout(function(){ pushHistory(); if(pair[1]==='rows') state.rows=clamp(state.rows-1,3,12); else state.cols=clamp(state.cols-1,3,12); syncUI(); commitCfg(); fit(); toast('已减少'); },600); });
   var cancel=function(){ clearTimeout(tm[pair[0]]); };
   el.addEventListener('pointerup',cancel); el.addEventListener('pointerleave',cancel); el.addEventListener('pointercancel',cancel);
 });
-document.getElementById('aisleBtn').onclick=function(){ pushHistory(); state.aisles=!state.aisles; syncUI(); fit(); };
-document.getElementById('aisleWBtn').onclick=function(){ pushHistory(); var ws=[32,58,88], i=ws.indexOf(state.aisleW); state.aisleW=ws[(i+1)%ws.length]; syncUI(); fit(); };
-document.getElementById('doorSideBtn').onclick=function(){ pushHistory(); var sides=['left','right','top','bottom'], i=sides.indexOf(state.doorSide); state.doorSide=sides[(i+1)%sides.length]; state.doors=defaultDoors(state.doorSide); syncUI(); fit(); toast('门已设在'+sideName(state.doorSide)+'（两个，靠边）'); };
-document.getElementById('undoBtn').onclick=function(){ if(!history.length){ toast('没有可撤销的操作'); return; } state=history.pop(); syncUI(); fit(); toast('已撤销'); };
-document.getElementById('clearBtn').onclick=function(){ pushHistory(); state.doors=defaultDoors(state.doorSide); state.seats=[]; state.people=[{id:'p1',name:'我',color:PALETTE[0]}]; state.activeId='p1'; state.aisles=true; state.aisleW=58; syncUI(); fit(); toast('已清空'); };
+document.getElementById('aisleBtn').onclick=function(){ pushHistory(); state.aisles=!state.aisles; syncUI(); commitCfg(); fit(); };
+document.getElementById('aisleWBtn').onclick=function(){ pushHistory(); var ws=[32,58,88], i=ws.indexOf(state.aisleW); state.aisleW=ws[(i+1)%ws.length]; syncUI(); commitCfg(); fit(); };
+document.getElementById('doorSideBtn').onclick=function(){ pushHistory(); var sides=['left','right','top','bottom'], i=sides.indexOf(state.doorSide); state.doorSide=sides[(i+1)%sides.length]; state.doors=defaultDoors(state.doorSide); syncUI(); commitCfg(); fit(); toast('门已设在'+sideName(state.doorSide)+'（两个，靠边）'); };
+document.getElementById('undoBtn').onclick=function(){ if(!history.length){ toast('没有可撤销的操作'); return; } state=history.pop(); syncUI(); commitCfg(); fit(); toast('已撤销'); };
+document.getElementById('clearBtn').onclick=function(){ pushHistory(); state.doors=defaultDoors(state.doorSide); state.seats=[]; state.people=[{id:'p1',name:'我',color:PALETTE[0]}]; state.activeId='p1'; state.aisles=true; state.aisleW=58; syncUI(); commitCfg(); fit(); toast('已清空'); };
 
 document.getElementById('nameNo').onclick=function(){ document.getElementById('nameBox').classList.add('hidden'); };
 document.getElementById('nameOk').onclick=function(){
@@ -293,6 +352,7 @@ document.getElementById('genBtn').onclick=async function(){
   currentBlob=await toBlob();
   if(!currentBlob){ toast('图片生成失败，请换用系统浏览器打开'); return; }
   document.getElementById('preview').src=URL.createObjectURL(currentBlob);
+  updateShareLink();
   document.getElementById('modal').classList.remove('hidden');
 };
 document.getElementById('backBtn').onclick=function(){ document.getElementById('modal').classList.add('hidden'); };
@@ -301,9 +361,18 @@ document.getElementById('shareBtn').onclick=async function(){
   if(!currentBlob) return;
   var file=new File([currentBlob],'教室座位图.png',{type:'image/png'});
   if(navigator.canShare && navigator.canShare({files:[file]})){
-    try{ await navigator.share({files:[file],title:'教室座位',text:'我在教室的位置'}); }
+    try{ await navigator.share({files:[file],title:'教室座位',text:'我在教室的位置 · 位置链接：'+shareLink()}); }
     catch(e){ if(e.name!=='AbortError'){ download(currentBlob); toast('已保存，请从相册分享'); } }
   } else { download(currentBlob); toast('已保存，请从相册分享到QQ'); }
+};
+document.getElementById('copyLinkBtn').onclick=function(){
+  var lb=document.getElementById('linkBox'); if(!lb) return;
+  var ok=false;
+  try{ lb.select(); if(lb.setSelectionRange) lb.setSelectionRange(0,lb.value.length); ok=document.execCommand('copy'); }catch(e){}
+  if(ok){ toast('链接已复制'); return; }
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(lb.value).then(function(){toast('链接已复制');},function(){toast('请长按链接手动复制');});
+  } else toast('请长按链接手动复制');
 };
 document.getElementById('modal').addEventListener('click',function(e){ if(e.target===this) this.classList.add('hidden'); });
 
@@ -318,6 +387,7 @@ document.getElementById('modal').addEventListener('click',function(e){ if(e.targ
   sel.addEventListener('change',function(){ if(sel.value) location.href=sel.value; });
 })();
 
+if(!applyShareFromUrl()) loadLocal();
 syncUI(); requestAnimationFrame(fit);
 window.addEventListener('resize',fit);
 if(window.ResizeObserver) new ResizeObserver(fit).observe(cv);
