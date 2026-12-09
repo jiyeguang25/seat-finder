@@ -30,17 +30,7 @@ app = app.replace("document.getElementById('repoBtn').onclick=function(){ window
 # 离线版没有「复制位置链接」按钮，去掉其事件绑定避免空元素报错
 app = app.replace("document.getElementById('copyLinkBtn').onclick=function(){",
                   "var copyLinkTmp=document.getElementById('copyLinkBtn'); if(copyLinkTmp) copyLinkTmp.onclick=function(){")
-# 单文件版：所有布局都在同一个 HTML 里，允许下拉直接切换 body 的 data-layout，不跳页
-app = app.replace(
-  "sel.addEventListener('change',function(){ if(sel.value) location.href=sel.value; });",
-  """sel.addEventListener('change',function(){
-    var k=String(sel.value||'').replace(/\\.html$/,''); if(!k||!window.SEAT_LAYOUTS[k]) return;
-    document.body.dataset.layout=k;
-    LAYOUT=window.SEAT_LAYOUTS[k];
-    applyLayout(k);
-    syncUI(); requestAnimationFrame(fit);
-    toast('已切换：'+LAYOUT.name);
-  });""")
+# 单文件版：app.js 里的 versionSel 处理器已自带 standalone 就地切换 + 记住布局，无需替换
 # 注入独立布局应用函数（从 layouts.js 的布局表重置几何参数）
 app = app.replace(
   "/* ---------- 绘制原术 ---------- */".replace('术','原'),
@@ -161,7 +151,8 @@ document.getElementById('helpBtn').onclick=function(){
     +'5. 点「生成图片」→ 保存或转发到 QQ / 微信。\\n'
     +'6. 「我」只能标一个位置，重复点同一人是移动，点已被占的座位会提示。\\n'
     +'7. 点「#️⃣ 座位编号」可在座位上显示「排-座」号（如 3-2），发图后说「我在 3-2」朋友一眼就能找到。\\n'
-    +'8. 标记的人与座位会自动保存在本机，刷新/误关不丢；清空重来会删除。\\n\\n'
+    +'8. 标记的人与座位会自动保存在本机，刷新/误关不丢；清空重来会删除。\\n'
+    +'9. 会自动记住上次使用的布局；点过道/空白处不会误标座位。\\n\\n'
     +'本文件完全离线：所有数据只在你手机里，不联网、不上传。');
 };
 </script>
