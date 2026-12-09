@@ -80,6 +80,23 @@ header h1 small{display:block;font-size:11px;color:#7a837e;font-weight:400;margi
   #versionSel{max-width:140px}
   .cols-hint{text-align:center;font-size:11px;color:#9a9a8c;padding:2px 12px 0;min-height:14px}
   #hint .hint-sub{color:#a3a89f;font-size:11px}
+  /* 我的教室：多套样式本地管理 */
+  #roomsBox{position:fixed;inset:0;background:rgba(20,26,23,.5);display:flex;align-items:center;justify-content:center;z-index:61;padding:16px}
+  #roomsBox.hidden{display:none}
+  #roomsBox .box{background:#fff;border-radius:16px;padding:18px;width:100%;max-width:400px;max-height:88vh;overflow:auto}
+  .rooms-tip{font-size:12px;color:#7a837e;margin-bottom:12px;line-height:1.5}
+  .rooms-new{display:flex;gap:8px;margin-bottom:12px}
+  .rooms-new input{flex:1;min-width:0;border:1px solid #e3e0d8;border-radius:10px;padding:9px 10px;font-size:14px;outline:none}
+  .rooms-new button{border:0;border-radius:10px;padding:0 14px;font-size:14px;font-weight:600;color:#fff;background:#2f4f43;cursor:pointer;white-space:nowrap}
+  .rooms-list{max-height:46vh;overflow:auto;margin-bottom:12px}
+  .rooms-item{display:flex;align-items:center;gap:8px;border:1px solid #e3e0d8;border-radius:11px;padding:9px 10px;margin-bottom:8px}
+  .rooms-item-info{flex:1;min-width:0}
+  .rooms-item-name{font-size:14px;font-weight:600;color:#26302c;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rooms-item-meta{font-size:11px;color:#8b948e;margin-top:2px}
+  .rooms-use,.rooms-del{border:0;border-radius:8px;padding:8px 11px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+  .rooms-use{background:#2f4f43;color:#fff}
+  .rooms-del{background:#f0efec;color:#8b4a4a}
+  .rooms-empty{font-size:13px;color:#9aa39d;text-align:center;padding:18px 8px;line-height:1.6}
 </style>
 </head>
 <body data-layout="classroom">
@@ -112,6 +129,7 @@ header h1 small{display:block;font-size:11px;color:#7a837e;font-weight:400;margi
     <button id="doorSideBtn">🚪 门在：<span id="doorSideVal">左侧</span></button>
     <button id="numBtn">#️⃣ 座位编号：<span id="numVal">关</span></button>
     <button id="paramBtn">⚙️ 精确设置</button>
+    <button id="roomsBtn">🏫 我的教室</button>
     <button id="presetBtn">💾 存为我的教室版</button>
   </div>
 
@@ -159,6 +177,19 @@ header h1 small{display:block;font-size:11px;color:#7a837e;font-weight:400;margi
       <div class="prow check"><label><input id="paramOuterArc" type="checkbox"> 外侧半圈座位</label></div>
     </div>
     <div class="row"><button class="no" id="paramNo">取消</button><button class="ok" id="paramOk">确定</button></div>
+  </div>
+</div>
+
+<div id="roomsBox" class="hidden">
+  <div class="box">
+    <div style="font-weight:700;margin-bottom:4px;">我的教室</div>
+    <div class="rooms-tip">把常用教室样式存到本机，随时切换，无需导出文件</div>
+    <div class="rooms-new">
+      <input id="roomNameInput" maxlength="16" placeholder="给这套教室起个名（留空自动）">
+      <button class="ok" id="roomSaveBtn">保存当前</button>
+    </div>
+    <div id="roomsList" class="rooms-list"></div>
+    <div class="row"><button class="no" id="roomsNo">关闭</button></div>
   </div>
 </div>
 
@@ -1034,6 +1065,78 @@ if(!applyShareFromUrl() && !isPreset()){
 syncUI(); requestAnimationFrame(fit);
 window.addEventListener('resize',fit);
 if(window.ResizeObserver) new ResizeObserver(fit).observe(cv);
+
+/* ---------- 我的教室：多套样式本地保存 / 切换 / 删除 ---------- */
+var LS_ROOMS='seatfinder.rooms';
+function currentCfgSnapshot(){
+  return {r:state.rows,c:state.cols,a:state.aisles?1:0,w:state.aisleW,d:state.doorSide,
+    L:layoutIndex(),n:state.showNumbers?1:0,
+    br:state.blockRows||null,bc:state.blockCols||null,oa:state.outerArc?1:0,
+    p:state.people.map(function(p){return [p.name,p.color];}),
+    s:state.seats.map(function(s){return [Math.round(s.x),Math.round(s.y),s.name];})};
+}
+function loadRooms(){ try{ var raw=localStorage.getItem(LS_ROOMS); var a=raw?JSON.parse(raw):[]; return Array.isArray(a)?a:[]; }catch(e){ return []; } }
+function saveRooms(list){ try{ localStorage.setItem(LS_ROOMS,JSON.stringify(list)); return true; }catch(e){ toast('保存失败：'+e.message); return false; } }
+function switchLayoutTo(key){
+  if(key===(document.body.dataset.layout||'classroom')) return;
+  if(!window.SEAT_LAYOUTS[key]||typeof applyLayout!=='function') return;
+  document.body.dataset.layout=key; LAYOUT=window.SEAT_LAYOUTS[key]; applyLayout(key);
+  try{ localStorage.setItem(LS_LAYOUT,key); }catch(e){}
+  var sel=document.getElementById('versionSel'); if(sel) sel.value=key+'.html';
+}
+function applyRoomCfg(cfg){
+  if(!cfg||typeof cfg!=='object') return;
+  if(typeof cfg.L==='number') switchLayoutTo(LAYOUT_KEYS[cfg.L]||'classroom');
+  applyCfg(cfg);
+  syncUI(); requestAnimationFrame(fit);
+}
+function openRoomsDialog(){
+  var box=document.getElementById('roomsBox'); if(!box){ toast('当前版本不支持'); return; }
+  renderRoomsList(); box.classList.remove('hidden');
+}
+function closeRoomsDialog(){ var b=document.getElementById('roomsBox'); if(b) b.classList.add('hidden'); }
+function renderRoomsList(){
+  var list=loadRooms(), wrap=document.getElementById('roomsList'); if(!wrap) return;
+  wrap.innerHTML='';
+  if(!list.length){ var p=document.createElement('div'); p.className='rooms-empty'; p.textContent='还没有保存的教室，点上面的按钮存一个吧'; wrap.appendChild(p); return; }
+  list.forEach(function(item,idx){
+    var row=document.createElement('div'); row.className='rooms-item';
+    var info=document.createElement('div'); info.className='rooms-item-info';
+    var nm=document.createElement('div'); nm.className='rooms-item-name'; nm.textContent=item.name;
+    var meta=document.createElement('div'); meta.className='rooms-item-meta';
+    var lk=LAYOUT_KEYS[(item.cfg&&item.cfg.L)||0]||'classroom';
+    var ln=window.SEAT_LAYOUTS[lk]?window.SEAT_LAYOUTS[lk].name:lk;
+    var d=new Date(item.t||Date.now());
+    meta.textContent=ln+' · '+(item.cfg&&item.cfg.r||'?')+'排'+(item.cfg&&item.cfg.c||'?')+'列 · '+d.toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+    info.appendChild(nm); info.appendChild(meta);
+    var use=document.createElement('button'); use.className='rooms-use'; use.textContent='使用';
+    use.onclick=function(){ applyRoomCfg(item.cfg); saveLocal(); closeRoomsDialog(); toast('已载入：'+item.name); };
+    var del=document.createElement('button'); del.className='rooms-del'; del.textContent='删除';
+    del.onclick=function(){
+      if(typeof confirm==='function'&&!confirm('删除「'+item.name+'」？')) return;
+      var cur=loadRooms(); cur.splice(idx,1); saveRooms(cur); renderRoomsList(); toast('已删除');
+    };
+    row.appendChild(info); row.appendChild(use); row.appendChild(del); wrap.appendChild(row);
+  });
+}
+window.saveRoom=function(){
+  var inp=document.getElementById('roomNameInput'); if(!inp) return;
+  var name=(inp.value||'').trim(); if(!name){
+    var lk=document.body.dataset.layout||'classroom';
+    name=(window.SEAT_LAYOUTS[lk]?window.SEAT_LAYOUTS[lk].name:'教室')+' '+(state.rows+'×'+state.cols);
+  }
+  var list=loadRooms();
+  var same=list.findIndex(function(x){return x.name===name;});
+  var rec={name:name,t:Date.now(),cfg:currentCfgSnapshot()};
+  if(same>=0) list[same]=rec; else list.push(rec);
+  if(saveRooms(list)){ inp.value=''; renderRoomsList(); toast('已保存到本机：'+name); }
+};
+window.openRooms=openRoomsDialog;
+var roomsBtnEl=document.getElementById('roomsBtn'); if(roomsBtnEl) roomsBtnEl.onclick=openRoomsDialog;
+var roomSaveBtnEl=document.getElementById('roomSaveBtn'); if(roomSaveBtnEl) roomSaveBtnEl.onclick=window.saveRoom;
+var roomsNoEl=document.getElementById('roomsNo'); if(roomsNoEl) roomsNoEl.onclick=closeRoomsDialog;
+var roomsBoxEl=document.getElementById('roomsBox');
+if(roomsBoxEl) roomsBoxEl.addEventListener('click',function(e){ if(e.target===this) closeRoomsDialog(); });
 })();
 
 </script>
@@ -1053,7 +1156,8 @@ document.getElementById('helpBtn').onclick=function(){
     +'8. 标记的人与座位会自动保存在本机，刷新/误关不丢；清空重来会删除。\n'
     +'9. 会自动记住上次使用的布局；点过道/空白处不会误标座位。\n'
     +'10. 点「⚙️ 精确设置」可直接填数字调排数/列数、门位置、过道；大学教室还能分别设左/中/右三块各自的排数和列数（0=该块空），会议室可打开「外侧半圈座位」。\\n'
-    +'11. 调好你常去的教室后，点「💾 存为我的教室版」会把当前设置写进一个新的 HTML 文件下载下来；以后打开这个文件就是这套教室，可长期保存、发同学、换设备用。\n\n'
+    +'11. 调好你常去的教室后，点「🏫 我的教室」→ 保存当前，可以把这套样式存到本机；下次点「使用」一键恢复，可存多套、随时切换、点删除移除。\n'
+    +'12. 点「💾 存为我的教室版」会把当前设置写进一个新的 HTML 文件下载下来；以后打开这个文件就是这套教室，可长期保存、发同学、换设备用。\n\n'
     +'本文件完全离线：所有数据只在你手机里，不联网、不上传。');
 };
 </script>
