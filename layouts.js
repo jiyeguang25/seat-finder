@@ -13,11 +13,12 @@ L.classroom={
   legendLabel:'位置：',
   caps:{rows:[3,20],cols:[3,12],aisle:true,colLabel:'列数',colHint:'每排座位，自动分到左中右三块'},
   drawExtra:function(c,state,L,room,W,H,txt,rr){
-    var a=L.a, dy=a.h/state.rows;
-    // 三块长桌桌面：每块一条横贯该块宽度的桌面，椅子画在桌前
+    var a=L.a, rowCounts=window.SEAT_blockRowCounts?window.SEAT_blockRowCounts():[state.rows,state.rows,state.rows];
+    var maxR=Math.max(state.rows,rowCounts[0],rowCounts[1],rowCounts[2],1), dy=a.h/maxR;
+    // 三块长桌桌面：每块按自己的排数绘制，椅子画在桌前
     for(var b=0;b<3;b++){
       var bx=a.x+b*(L.bw+L.aw);
-      for(var r=0;r<state.rows;r++){
+      for(var r=0;r<rowCounts[b];r++){
         var ty=a.y+dy*r+dy*0.16, th=Math.max(9,Math.min(21,dy*0.28));
         rr(c,bx+8,ty,L.bw-16,th,5); c.fillStyle='#d7e2e6'; c.fill();
         c.lineWidth=1.4; c.strokeStyle='#bdcbd1'; c.stroke();
@@ -27,16 +28,18 @@ L.classroom={
   },
   seatsFor:function(a,state,xs,dy,W,H){
     var list=[], aw=state.aisles?state.aisleW:0, bw=(a.w-2*aw)/3;
-    var base=Math.floor(state.cols/3), extra=state.cols%3;
-    var counts=[base+(extra>0?1:0),base+(extra>1?1:0),base];
-    for(var r=0;r<state.rows;r++){
-      var idx=0;
-      for(var b=0;b<3;b++){
-        var step=bw/Math.max(1,counts[b]);
+    var counts=window.SEAT_blockCounts?window.SEAT_blockCounts():[Math.floor(state.cols/3),Math.floor(state.cols/3)+(state.cols%3>0?1:0),Math.floor(state.cols/3)+(state.cols%3>1?1:0)];
+    var rowCounts=window.SEAT_blockRowCounts?window.SEAT_blockRowCounts():[state.rows,state.rows,state.rows];
+    var maxR=Math.max(state.rows,rowCounts[0],rowCounts[1],rowCounts[2],1), stepY=a.h/maxR;
+    var idx=0;
+    for(var b=0;b<3;b++){
+      var step=bw/Math.max(1,counts[b]);
+      for(var r=0;r<rowCounts[b];r++){
         for(var s=0;s<counts[b];s++){
-          list.push({x:xs[idx++], y:a.y+dy*(r+0.68), r:r, c:idx-1,
+          var ci=idx++;
+          list.push({x:xs[ci], y:a.y+stepY*(r+0.68), r:r, c:ci,
                      kind:'seat', dw:Math.max(26,Math.min(52,step-10)),
-                     dh:Math.max(16,Math.min(34,dy*0.34)), round:6, chair:true});
+                     dh:Math.max(16,Math.min(34,stepY*0.34)), round:6, chair:true});
         }
       }
     }
@@ -147,6 +150,15 @@ L.conference={
     for(var j=0;j<nBottom;j++){
       var x=leftX+(rightX-leftX)*j/Math.max(1,nBottom-1);
       list.push({x:x,y:a.y+a.h-30,r:nSide,c:j,kind:'seat',dw:50,dh:40});
+    }
+    // 外侧半圈：沿左右墙与后墙再排一圈（当「外侧还有半圈座位」开关打开时）
+    if(state.outerArc){
+      var outerPad=14, count=nSide+nBottom+nSide;
+      var ox0=a.x+outerPad, ox1=a.x+a.w-outerPad, oy0=a.y+outerPad, oy1=a.y+a.h-outerPad;
+      var idx=0;
+      for(var s=0;s<nSide;s++){ list.push({x:ox0,y:oy0+(oy1-oy0)*s/Math.max(1,nSide-1),r:nSide+1+s,c:98,kind:'seat',dw:44,dh:34,fill:'#f3efe4'}); }
+      for(var s2=0;s2<nBottom;s2++){ list.push({x:ox0+(ox1-ox0)*s2/Math.max(1,nBottom-1),y:oy1,r:nSide+1+nSide+s2,c:99,kind:'seat',dw:44,dh:34,fill:'#f3efe4'}); }
+      for(var s3=0;s3<nSide;s3++){ list.push({x:ox1,y:oy1-(oy1-oy0)*s3/Math.max(1,nSide-1),r:nSide+1+nSide+nBottom+s3,c:100,kind:'seat',dw:44,dh:34,fill:'#f3efe4'}); }
     }
     // 中间会议桌
     list.push({x:W/2,y:a.y+a.h/2-10,kind:'table',dw:Math.min(a.w-2*pad-60,380),dh:a.h-150,label:'会议桌'});
