@@ -73,6 +73,23 @@ __CSS__
   #versionSel{max-width:140px}
   .cols-hint{text-align:center;font-size:11px;color:#9a9a8c;padding:2px 12px 0;min-height:14px}
   #hint .hint-sub{color:#a3a89f;font-size:11px}
+  /* 我的教室：多套样式本地管理 */
+  #roomsBox{position:fixed;inset:0;background:rgba(20,26,23,.5);display:flex;align-items:center;justify-content:center;z-index:61;padding:16px}
+  #roomsBox.hidden{display:none}
+  #roomsBox .box{background:#fff;border-radius:16px;padding:18px;width:100%;max-width:400px;max-height:88vh;overflow:auto}
+  .rooms-tip{font-size:12px;color:#7a837e;margin-bottom:12px;line-height:1.5}
+  .rooms-new{display:flex;gap:8px;margin-bottom:12px}
+  .rooms-new input{flex:1;min-width:0;border:1px solid #e3e0d8;border-radius:10px;padding:9px 10px;font-size:14px;outline:none}
+  .rooms-new button{border:0;border-radius:10px;padding:0 14px;font-size:14px;font-weight:600;color:#fff;background:#2f4f43;cursor:pointer;white-space:nowrap}
+  .rooms-list{max-height:46vh;overflow:auto;margin-bottom:12px}
+  .rooms-item{display:flex;align-items:center;gap:8px;border:1px solid #e3e0d8;border-radius:11px;padding:9px 10px;margin-bottom:8px}
+  .rooms-item-info{flex:1;min-width:0}
+  .rooms-item-name{font-size:14px;font-weight:600;color:#26302c;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rooms-item-meta{font-size:11px;color:#8b948e;margin-top:2px}
+  .rooms-use,.rooms-del{border:0;border-radius:8px;padding:8px 11px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+  .rooms-use{background:#2f4f43;color:#fff}
+  .rooms-del{background:#f0efec;color:#8b4a4a}
+  .rooms-empty{font-size:13px;color:#9aa39d;text-align:center;padding:18px 8px;line-height:1.6}
 </style>
 </head>
 <body data-layout="classroom">
@@ -105,6 +122,7 @@ __CSS__
     <button id="doorSideBtn">🚪 门在：<span id="doorSideVal">左侧</span></button>
     <button id="numBtn">#️⃣ 座位编号：<span id="numVal">关</span></button>
     <button id="paramBtn">⚙️ 精确设置</button>
+    <button id="roomsBtn">🏫 我的教室</button>
     <button id="presetBtn">💾 存为我的教室版</button>
   </div>
 
@@ -155,6 +173,19 @@ __CSS__
   </div>
 </div>
 
+<div id="roomsBox" class="hidden">
+  <div class="box">
+    <div style="font-weight:700;margin-bottom:4px;">我的教室</div>
+    <div class="rooms-tip">把常用教室样式存到本机，随时切换，无需导出文件</div>
+    <div class="rooms-new">
+      <input id="roomNameInput" maxlength="16" placeholder="给这套教室起个名（留空自动）">
+      <button class="ok" id="roomSaveBtn">保存当前</button>
+    </div>
+    <div id="roomsList" class="rooms-list"></div>
+    <div class="row"><button class="no" id="roomsNo">关闭</button></div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -179,7 +210,8 @@ document.getElementById('helpBtn').onclick=function(){
     +'8. 标记的人与座位会自动保存在本机，刷新/误关不丢；清空重来会删除。\\n'
     +'9. 会自动记住上次使用的布局；点过道/空白处不会误标座位。\\n'
     +'10. 点「⚙️ 精确设置」可直接填数字调排数/列数、门位置、过道；大学教室还能分别设左/中/右三块各自的排数和列数（0=该块空），会议室可打开「外侧半圈座位」。\\\\n'
-    +'11. 调好你常去的教室后，点「💾 存为我的教室版」会把当前设置写进一个新的 HTML 文件下载下来；以后打开这个文件就是这套教室，可长期保存、发同学、换设备用。\\n\\n'
+    +'11. 调好你常去的教室后，点「🏫 我的教室」→ 保存当前，可以把这套样式存到本机；下次点「使用」一键恢复，可存多套、随时切换、点删除移除。\\n'
+    +'12. 点「💾 存为我的教室版」会把当前设置写进一个新的 HTML 文件下载下来；以后打开这个文件就是这套教室，可长期保存、发同学、换设备用。\\n\\n'
     +'本文件完全离线：所有数据只在你手机里，不联网、不上传。');
 };
 </script>
