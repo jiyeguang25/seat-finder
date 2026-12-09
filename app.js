@@ -472,12 +472,59 @@ document.getElementById('copyLinkBtn').onclick=function(){
 };
 document.getElementById('modal').addEventListener('click',function(e){ if(e.target===this) this.classList.add('hidden'); });
 
+/* ---------- 存为我的教室版（把当前配置固化进一份新的 HTML） ---------- */
+var OC_TOKEN='__SEATFINDER_PRESET__';
+function isPreset(){ return document.documentElement.hasAttribute('data-preset'); }
+function serializeDoc(){
+  var html=document.documentElement.outerHTML;
+  var open='<script id="seatPreset" type="application/json">';
+  var packed=OC_TOKEN+JSON.stringify({v:1,cfg:{r:state.rows,c:state.cols,a:state.aisles?1:0,w:state.aisleW,d:state.doorSide,L:layoutIndex(),n:state.showNumbers?1:0,p:state.people.map(function(p){return [p.name,p.color];}),s:state.seats.map(function(s){return [Math.round(s.x),Math.round(s.y),s.name];})}});
+  var full=open+packed+'</'+'script>';
+  // 必须带内嵌标记才算真正的预设脚本：源码里的 open 字符串不含该标记，避免自匹配污染 app 脚本
+  var re=/<script id="seatPreset" type="application\/json">__SEATFINDER_PRESET__[\s\S]*?<\/script>/i;
+  if(re.test(html)){ html=html.replace(re,full); }
+  else html=html.replace(/<head>/i,function(m){ return m+full; });
+  if(!isPreset()) html=html.replace(/<html\b/i,function(m){ return m+' data-preset="1"'; });
+  return '<!DOCTYPE html>\n'+html;
+}
+function loadPreset(){
+  if(!isPreset()) return;
+  var el=document.getElementById('seatPreset'); if(!el) return;
+  var raw=el.textContent||'', i=raw.indexOf(OC_TOKEN);
+  if(i<0) return;
+  var o;
+  try{ o=JSON.parse(raw.slice(i+OC_TOKEN.length)); }catch(e){ return; }
+  var cfg=o.cfg||{};
+  if(typeof cfg.L==='number'){
+    var key=LAYOUT_KEYS[cfg.L];
+    if(key && key!==(document.body.dataset.layout||'classroom') && window.SEAT_LAYOUTS[key] && typeof applyLayout==='function'){
+      document.body.dataset.layout=key; LAYOUT=window.SEAT_LAYOUTS[key]; applyLayout(key);
+    }
+  }
+  // applyCfg 已按当前布局的 caps 夹取排/列并处理人、座位标记与 updateGeom
+  try{ applyCfg(cfg); }catch(e){}
+  syncUI();
+}
+function exportConfig(){
+  try{
+    var text=serializeDoc(), blob=new Blob([text],{type:'text/html;charset=utf-8'});
+    var url=URL.createObjectURL(blob), a=document.createElement('a');
+    var name=(state.people[0]&&state.people[0].name)||'我';
+    a.href=url; a.download='我的教室版-'+LAYOUT.name+'-'+name+'.html';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); },1500);
+    toast('已保存我的教室版（下载了一个 HTML 文件）');
+  }catch(e){ toast('保存失败：'+e.message); }
+}
+document.getElementById('presetBtn').onclick=exportConfig;
+loadPreset();
+
 /* ---------- 版本切换下拉 ---------- */
 (function(){
   var sel=document.getElementById('versionSel'); if(!sel) return;
   try{
     var last=localStorage.getItem(LS_LAYOUT);
-    if(last && window.SEAT_LAYOUTS[last] && isStandalone()){
+    if(!isPreset() && last && window.SEAT_LAYOUTS[last] && isStandalone()){
       document.body.dataset.layout=last; LAYOUT=window.SEAT_LAYOUTS[last]; applyLayout(last);
     }
   }catch(e){}
@@ -497,7 +544,7 @@ document.getElementById('modal').addEventListener('click',function(e){ if(e.targ
   });
 })();
 
-if(!applyShareFromUrl()){
+if(!applyShareFromUrl() && !isPreset()){
   // 记住上次用的布局：有该布局的配置才恢复，否则用当前页默认
   try{
     var last=localStorage.getItem(LS_LAYOUT);

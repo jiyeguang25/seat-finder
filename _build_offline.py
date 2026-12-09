@@ -54,7 +54,8 @@ function applyLayout(k){
 app = app.replace("/* ---------- 绘制原语 ---------- */", inject + "\n/* ---------- 绘制原语 ---------- */")
 
 def js_safe(s):
-    return s.replace('</script', '<\\/script')
+    # 只转义真实的 </script 结束标签，保留 app.js 里 serializeDoc 需要的 <\/script 写法
+    return re.sub(r'</script', '<\\\\/script', s, flags=re.I)
 
 html = """<!DOCTYPE html>
 <html lang="zh-CN">
@@ -103,6 +104,7 @@ __CSS__
     <button id="aisleWBtn">↔ 过道宽：<span id="aisleWVal">中</span></button>
     <button id="doorSideBtn">🚪 门在：<span id="doorSideVal">左侧</span></button>
     <button id="numBtn">#️⃣ 座位编号：<span id="numVal">关</span></button>
+    <button id="presetBtn">💾 存为我的教室版</button>
   </div>
 
   <div id="colsHint" class="cols-hint">每排座位数量</div>
@@ -152,7 +154,8 @@ document.getElementById('helpBtn').onclick=function(){
     +'6. 「我」只能标一个位置，重复点同一人是移动，点已被占的座位会提示。\\n'
     +'7. 点「#️⃣ 座位编号」可在座位上显示「排-座」号（如 3-2），发图后说「我在 3-2」朋友一眼就能找到。\\n'
     +'8. 标记的人与座位会自动保存在本机，刷新/误关不丢；清空重来会删除。\\n'
-    +'9. 会自动记住上次使用的布局；点过道/空白处不会误标座位。\\n\\n'
+    +'9. 会自动记住上次使用的布局；点过道/空白处不会误标座位。\\n'
+    +'10. 调好你常去的教室后，点「💾 存为我的教室版」会把当前设置写进一个新的 HTML 文件下载下来；以后打开这个文件就是这套教室，可长期保存、发同学、换设备用。\\n\\n'
     +'本文件完全离线：所有数据只在你手机里，不联网、不上传。');
 };
 </script>
