@@ -13,7 +13,8 @@ var room={x:45,y:78,w:660,h:800};
 var FRONT=150;
 /* 画布按排数自动增高：排数越多，教室越高，保持每排座位/桌面高度恒定，不挤压其他元素 */
 function updateGeom(){
-  var h=clamp(FRONT+state.rows*55+120, 800, 1900);
+  var maxR=(typeof maxRows==='function')?maxRows():state.rows;
+  var h=clamp(FRONT+maxR*55+120, 800, 1900);
   // 画布底部留出图例空间 + 生成时间行，按人数估算最多占几行（每行 34px，每行约 6 人）
   var legRows=Math.ceil((state.people.length+2)/6);
   H=Math.max(1000,h+180,room.y+h+34+legRows*34+60);
@@ -38,9 +39,24 @@ function layout(){
   var usable=a.w-aw*2, bw=usable/3;
   return { a:a, aw:aw, bw:bw, aisle1:[a.x+bw,a.x+bw+aw], aisle2:[a.x+2*bw+aw,a.x+2*bw+aw*2] };
 }
+function blockCounts(){
+  // 大学教室三块的「每排列数」：自定义 blockCols 优先（0=该块空），否则按 cols 自动均分
+  if(state.blockCols && state.blockCols.length===3){
+    return state.blockCols.map(function(v){ return clamp(v,0,12); });
+  }
+  var base=Math.floor(state.cols/3), extra=state.cols%3;
+  return [base+(extra>0?1:0),base+(extra>1?1:0),base];
+}
+function blockRowCounts(){
+  // 三块各自的排数：自定义 blockRows 优先，否则统一用 state.rows
+  if(state.blockRows && state.blockRows.length===3){
+    return state.blockRows.map(function(v){ return clamp(v,0,20); });
+  }
+  return [state.rows,state.rows,state.rows];
+}
+function maxRows(){ var br=blockRowCounts(); return Math.max(state.rows,br[0],br[1],br[2]); }
 function deskCenters(){
-  var L=layout(), base=Math.floor(state.cols/3), extra=state.cols%3;
-  var counts=[base+(extra>0?1:0),base+(extra>1?1:0),base], res=[];
+  var L=layout(), counts=blockCounts(), res=[];
   for(var b=0;b<3;b++){
     var bx=L.a.x+b*(L.bw+L.aw), per=counts[b];
     for(var c=0;c<per;c++) res.push(bx+L.bw*(c+0.5)/per);
@@ -48,8 +64,10 @@ function deskCenters(){
   return res;
 }
 // 返回候选座位列表 [{x,y,r,c,label,kind}]，由布局定义
+window.SEAT_blockCounts=blockCounts;
+window.SEAT_blockRowCounts=blockRowCounts;
 function seats(){
-  var a=deskArea(), xs=deskCenters(), dy=a.h/state.rows, list=[];
+  var a=deskArea(), xs=deskCenters(), dy=a.h/maxRows(), list=[];
   if(LAYOUT.seatsFor) return LAYOUT.seatsFor(a,state,xs,dy,W,H);
   for(var r=0;r<state.rows;r++) for(var c=0;c<xs.length;c++) list.push({x:xs[c],y:a.y+dy*(r+0.5),r:r,c:c});
   return list;
@@ -79,7 +97,7 @@ function defaultDoors(side){
 }
 
 /* ---------- 状态 ---------- */
-var state={rows:10,cols:6,aisles:true,aisleW:58,doorSide:'left',doors:[],seats:[],people:[{id:'p1',name:'我',color:PALETTE[0]}],activeId:'p1',showNumbers:false};
+var state={rows:10,cols:6,aisles:true,aisleW:58,doorSide:'left',doors:[],seats:[],people:[{id:'p1',name:'我',color:PALETTE[0]}],activeId:'p1',showNumbers:false,blockRows:null,blockCols:null,outerArc:false};
 state.doors=defaultDoors(state.doorSide);
 
 /* ---------- 配置持久化 / 分享链接（URL hash + localStorage） ---------- */
@@ -91,6 +109,7 @@ function clampCfg(v,a,b,d){ v=Number(v); if(!isFinite(v)) return d; v=Math.round
 function layoutIndex(){ var i=LAYOUT_KEYS.indexOf(document.body.dataset.layout||'classroom'); return i<0?0:i; }
 function saveLocal(){
   try{ localStorage.setItem(LS_CFG, JSON.stringify({r:state.rows,c:state.cols,a:state.aisles?1:0,w:state.aisleW,d:state.doorSide,L:layoutIndex(),n:state.showNumbers?1:0,
+    br:state.blockRows||null, bc:state.blockCols||null, oa:state.outerArc?1:0,
     p:state.people.map(function(p){return [p.name,p.color];}),
     s:state.seats.map(function(s){return [Math.round(s.x),Math.round(s.y),s.name];})})); }catch(e){}
 }
@@ -105,6 +124,9 @@ function applyCfg(c){
   state.doorSide=['left','right','top','bottom'].indexOf(c.d)>=0?c.d:'left';
   state.doors=defaultDoors(state.doorSide);
   state.showNumbers=!!c.n;
+  state.blockRows=Array.isArray(c.br)&&c.br.length===3?c.br.map(function(v){return clampCfg(v,0,20,0);}):null;
+  state.blockCols=Array.isArray(c.bc)&&c.bc.length===3?c.bc.map(function(v){return clampCfg(v,0,12,0);}):null;
+  state.outerArc=!!c.oa;
   if(Array.isArray(c.p)){
     var by={};
     state.people=c.p.slice(0,20).map(function(a,i){ var nm=String(a[0]||('同学'+(i+1))).slice(0,6); var col=/^#[0-9a-fA-F]{6}$/.test(a[1])?a[1]:PALETTE[i%PALETTE.length]; by[nm]=col; return {id:'p'+(i+1),name:nm,color:col}; });
@@ -120,12 +142,16 @@ function packState(){
   var seats=state.seats.map(function(s){ return [Math.round(s.x),Math.round(s.y),s.name]; });
   return b64urlEnc(JSON.stringify({
     v:1,L:layoutIndex(),r:state.rows,c:state.cols,a:state.aisles?1:0,w:state.aisleW,d:state.doorSide,n:state.showNumbers?1:0,
+    br:state.blockRows,bc:state.blockCols,oa:state.outerArc?1:0,
     p:people,s:seats
   }));
 }
 function unpackState(packed){ try{ var o=JSON.parse(b64urlDec(packed)); if(!o||o.v!==1) return null; return o; }catch(e){ return null; } }
 function applyPacked(o){
   applyCfg(o); // 内含 updateGeom，H 已按恢复的人/排数重算
+  if(Array.isArray(o.br)&&o.br.length===3) state.blockRows=o.br.slice();
+  if(Array.isArray(o.bc)&&o.bc.length===3) state.blockCols=o.bc.slice();
+  if(typeof o.oa!=='undefined') state.outerArc=!!o.oa;
 
   var byName={};
   state.people=(o.p||[]).slice(0,20).map(function(arr,i){
@@ -393,6 +419,78 @@ document.getElementById('colsBtn').onclick=function(){ changeGrid('cols',1); };
   var cancel=function(){ clearTimeout(tm[pair[0]]); };
   el.addEventListener('pointerup',cancel); el.addEventListener('pointerleave',cancel); el.addEventListener('pointercancel',cancel);
 });
+/* ---------- 精确参数面板：直接输入数字/下拉，不再靠点按循环 ---------- */
+function openParamDialog(){
+  var box=document.getElementById('paramBox'); if(!box){ toast('当前版本不支持精确设置'); return; }
+  var cp=caps();
+  var r=document.getElementById('paramRows'), c=document.getElementById('paramCols');
+  var w=document.getElementById('paramAisleW'), d=document.getElementById('paramDoor');
+  var a=document.getElementById('paramAisles'), n=document.getElementById('paramNumbers');
+  if(r){ r.min=cp.rows[0]; r.max=cp.rows[1]; r.value=state.rows; r.placeholder=cp.rows[0]+'–'+cp.rows[1]; }
+  if(c){ c.min=cp.cols[0]; c.max=cp.cols[1]; c.value=state.cols; c.placeholder=cp.cols[0]+'–'+cp.cols[1]; }
+  if(w){ w.value=String(state.aisleW); }
+  if(d){ d.value=state.doorSide; }
+  if(a){ a.checked=!!state.aisles; a.disabled=(cp.aisle===false); }
+  if(n){ n.checked=!!state.showNumbers; }
+  var cr=document.getElementById('paramRowsRange'); if(cr) cr.textContent=cp.rows[0]+'–'+cp.rows[1];
+  var cc=document.getElementById('paramColsRange'); if(cc) cc.textContent=cp.cols[0]+'–'+cp.cols[1];
+  var cl=document.getElementById('paramColsLabel'); if(cl) cl.textContent=cp.colLabel||'列数';
+  var ch=document.getElementById('paramColsHint'); if(ch) ch.textContent=cp.colHint||'每排座位数量';
+  // 三块自定义（仅大学教室）
+  var isClassroom=(document.body.dataset.layout||'classroom')==='classroom';
+  var bc=blockCounts(), br=blockRowCounts();
+  var blockSec=document.getElementById('paramBlockSec'); if(blockSec) blockSec.style.display=isClassroom?'':'none';
+  ['0','1','2'].forEach(function(i){
+    var ri=document.getElementById('paramBlockRow'+i), ci=document.getElementById('paramBlockCol'+i);
+    if(ri) ri.value=br[i];
+    if(ci) ci.value=bc[i];
+  });
+  var arcSec=document.getElementById('paramArcSec'); if(arcSec) arcSec.style.display=(document.body.dataset.layout==='conference')?'':'none';
+  var oa2=document.getElementById('paramOuterArc'); if(oa2) oa2.checked=!!state.outerArc;
+  box.classList.remove('hidden');
+  if(r) try{ r.focus(); r.select(); }catch(e){}
+}
+function closeParamDialog(){ var b=document.getElementById('paramBox'); if(b) b.classList.add('hidden'); }
+function applyParamDialog(){
+  var cp=caps();
+  var rv=document.getElementById('paramRows'), cv=document.getElementById('paramCols');
+  var rows=rv?clampCfg(rv.value,cp.rows[0],cp.rows[1],state.rows):state.rows;
+  var cols=cv?clampCfg(cv.value,cp.cols[0],cp.cols[1],state.cols):state.cols;
+  var w=document.getElementById('paramAisleW'), d=document.getElementById('paramDoor');
+  var aw=w?clampCfg(w.value,32,88,state.aisleW):state.aisleW;
+  if([32,58,88].indexOf(aw)<0) aw=58;
+  var ds=d&&['left','right','top','bottom'].indexOf(d.value)>=0?d.value:state.doorSide;
+  var a=document.getElementById('paramAisles'), n=document.getElementById('paramNumbers');
+  var aisles=a?!!a.checked:state.aisles, nums=n?!!n.checked:state.showNumbers;
+  // 三块自定义行列（仅大学教室）：0=该块空；空串=跟随全局
+  var cb=blockCounts(), rb=blockRowCounts();
+  var newBC=cb.slice(), newBR=rb.slice(), anyBC=false, anyBR=false;
+  ['0','1','2'].forEach(function(i){
+    var ci=document.getElementById('paramBlockCol'+i), ri=document.getElementById('paramBlockRow'+i);
+    if(ci&&ci.value!==''){ newBC[i]=clampCfg(ci.value,0,12,cb[i]); anyBC=true; }
+    if(ri&&ri.value!==''){ newBR[i]=clampCfg(ri.value,0,20,rb[i]); anyBR=true; }
+  });
+  var oa=document.getElementById('paramOuterArc'), newOA=oa?!!oa.checked:state.outerArc;
+  var changed=(rows!==state.rows||cols!==state.cols||aw!==state.aisleW||ds!==state.doorSide||aisles!==state.aisles||nums!==state.showNumbers||anyBC||anyBR||newOA!==state.outerArc);
+  if(!changed){ closeParamDialog(); return; }
+  pushHistory();
+  state.rows=rows; state.cols=cols; state.aisleW=aw; state.doorSide=ds; state.aisles=aisles; state.showNumbers=nums;
+  if(anyBC) state.blockCols=newBC;
+  if(anyBR) state.blockRows=newBR;
+  state.outerArc=newOA;
+  state.doors=defaultDoors(ds);
+  closeParamDialog(); syncUI(); commitCfg(); fit();
+  toast('参数已更新：'+rows+' 排 · '+cols+' 列 · 门在'+sideName(ds));
+}
+var pbtn=document.getElementById('paramBtn'); if(pbtn) pbtn.onclick=openParamDialog;
+var pno=document.getElementById('paramNo'); if(pno) pno.onclick=closeParamDialog;
+var pok=document.getElementById('paramOk'); if(pok) pok.onclick=applyParamDialog;
+var pb=document.getElementById('paramBox');
+if(pb) pb.addEventListener('click',function(e){ if(e.target===this) closeParamDialog(); });
+[['paramRows','paramCols'],['paramAisleW'],['paramDoor']].forEach(function(ids){
+  ids.forEach(function(id){ var el=document.getElementById(id); if(el) el.addEventListener('keydown',function(e){ if(e.key==='Enter') applyParamDialog(); }); });
+});
+
 document.getElementById('aisleBtn').onclick=function(){ pushHistory(); state.aisles=!state.aisles; syncUI(); commitCfg(); fit(); };
 document.getElementById('aisleWBtn').onclick=function(){ pushHistory(); var ws=[32,58,88], i=ws.indexOf(state.aisleW); state.aisleW=ws[(i+1)%ws.length]; syncUI(); commitCfg(); fit(); };
 document.getElementById('doorSideBtn').onclick=function(){ pushHistory(); var sides=['left','right','top','bottom'], i=sides.indexOf(state.doorSide); state.doorSide=sides[(i+1)%sides.length]; state.doors=defaultDoors(state.doorSide); syncUI(); commitCfg(); fit(); toast('门已设在'+sideName(state.doorSide)+'（两个，靠边）'); };
@@ -478,7 +576,7 @@ function isPreset(){ return document.documentElement.hasAttribute('data-preset')
 function serializeDoc(){
   var html=document.documentElement.outerHTML;
   var open='<script id="seatPreset" type="application/json">';
-  var packed=OC_TOKEN+JSON.stringify({v:1,cfg:{r:state.rows,c:state.cols,a:state.aisles?1:0,w:state.aisleW,d:state.doorSide,L:layoutIndex(),n:state.showNumbers?1:0,p:state.people.map(function(p){return [p.name,p.color];}),s:state.seats.map(function(s){return [Math.round(s.x),Math.round(s.y),s.name];})}});
+  var packed=OC_TOKEN+JSON.stringify({v:1,cfg:{r:state.rows,c:state.cols,a:state.aisles?1:0,w:state.aisleW,d:state.doorSide,L:layoutIndex(),n:state.showNumbers?1:0,br:state.blockRows,bc:state.blockCols,oa:state.outerArc?1:0,p:state.people.map(function(p){return [p.name,p.color];}),s:state.seats.map(function(s){return [Math.round(s.x),Math.round(s.y),s.name];})}});
   var full=open+packed+'</'+'script>';
   // 必须带内嵌标记才算真正的预设脚本：源码里的 open 字符串不含该标记，避免自匹配污染 app 脚本
   var re=/<script id="seatPreset" type="application\/json">__SEATFINDER_PRESET__[\s\S]*?<\/script>/i;
