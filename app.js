@@ -656,4 +656,76 @@ if(!applyShareFromUrl() && !isPreset()){
 syncUI(); requestAnimationFrame(fit);
 window.addEventListener('resize',fit);
 if(window.ResizeObserver) new ResizeObserver(fit).observe(cv);
+
+/* ---------- 我的教室：多套样式本地保存 / 切换 / 删除 ---------- */
+var LS_ROOMS='seatfinder.rooms';
+function currentCfgSnapshot(){
+  return {r:state.rows,c:state.cols,a:state.aisles?1:0,w:state.aisleW,d:state.doorSide,
+    L:layoutIndex(),n:state.showNumbers?1:0,
+    br:state.blockRows||null,bc:state.blockCols||null,oa:state.outerArc?1:0,
+    p:state.people.map(function(p){return [p.name,p.color];}),
+    s:state.seats.map(function(s){return [Math.round(s.x),Math.round(s.y),s.name];})};
+}
+function loadRooms(){ try{ var raw=localStorage.getItem(LS_ROOMS); var a=raw?JSON.parse(raw):[]; return Array.isArray(a)?a:[]; }catch(e){ return []; } }
+function saveRooms(list){ try{ localStorage.setItem(LS_ROOMS,JSON.stringify(list)); return true; }catch(e){ toast('保存失败：'+e.message); return false; } }
+function switchLayoutTo(key){
+  if(key===(document.body.dataset.layout||'classroom')) return;
+  if(!window.SEAT_LAYOUTS[key]||typeof applyLayout!=='function') return;
+  document.body.dataset.layout=key; LAYOUT=window.SEAT_LAYOUTS[key]; applyLayout(key);
+  try{ localStorage.setItem(LS_LAYOUT,key); }catch(e){}
+  var sel=document.getElementById('versionSel'); if(sel) sel.value=key+'.html';
+}
+function applyRoomCfg(cfg){
+  if(!cfg||typeof cfg!=='object') return;
+  if(typeof cfg.L==='number') switchLayoutTo(LAYOUT_KEYS[cfg.L]||'classroom');
+  applyCfg(cfg);
+  syncUI(); requestAnimationFrame(fit);
+}
+function openRoomsDialog(){
+  var box=document.getElementById('roomsBox'); if(!box){ toast('当前版本不支持'); return; }
+  renderRoomsList(); box.classList.remove('hidden');
+}
+function closeRoomsDialog(){ var b=document.getElementById('roomsBox'); if(b) b.classList.add('hidden'); }
+function renderRoomsList(){
+  var list=loadRooms(), wrap=document.getElementById('roomsList'); if(!wrap) return;
+  wrap.innerHTML='';
+  if(!list.length){ var p=document.createElement('div'); p.className='rooms-empty'; p.textContent='还没有保存的教室，点上面的按钮存一个吧'; wrap.appendChild(p); return; }
+  list.forEach(function(item,idx){
+    var row=document.createElement('div'); row.className='rooms-item';
+    var info=document.createElement('div'); info.className='rooms-item-info';
+    var nm=document.createElement('div'); nm.className='rooms-item-name'; nm.textContent=item.name;
+    var meta=document.createElement('div'); meta.className='rooms-item-meta';
+    var lk=LAYOUT_KEYS[(item.cfg&&item.cfg.L)||0]||'classroom';
+    var ln=window.SEAT_LAYOUTS[lk]?window.SEAT_LAYOUTS[lk].name:lk;
+    var d=new Date(item.t||Date.now());
+    meta.textContent=ln+' · '+(item.cfg&&item.cfg.r||'?')+'排'+(item.cfg&&item.cfg.c||'?')+'列 · '+d.toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+    info.appendChild(nm); info.appendChild(meta);
+    var use=document.createElement('button'); use.className='rooms-use'; use.textContent='使用';
+    use.onclick=function(){ applyRoomCfg(item.cfg); saveLocal(); closeRoomsDialog(); toast('已载入：'+item.name); };
+    var del=document.createElement('button'); del.className='rooms-del'; del.textContent='删除';
+    del.onclick=function(){
+      if(typeof confirm==='function'&&!confirm('删除「'+item.name+'」？')) return;
+      var cur=loadRooms(); cur.splice(idx,1); saveRooms(cur); renderRoomsList(); toast('已删除');
+    };
+    row.appendChild(info); row.appendChild(use); row.appendChild(del); wrap.appendChild(row);
+  });
+}
+window.saveRoom=function(){
+  var inp=document.getElementById('roomNameInput'); if(!inp) return;
+  var name=(inp.value||'').trim(); if(!name){
+    var lk=document.body.dataset.layout||'classroom';
+    name=(window.SEAT_LAYOUTS[lk]?window.SEAT_LAYOUTS[lk].name:'教室')+' '+(state.rows+'×'+state.cols);
+  }
+  var list=loadRooms();
+  var same=list.findIndex(function(x){return x.name===name;});
+  var rec={name:name,t:Date.now(),cfg:currentCfgSnapshot()};
+  if(same>=0) list[same]=rec; else list.push(rec);
+  if(saveRooms(list)){ inp.value=''; renderRoomsList(); toast('已保存到本机：'+name); }
+};
+window.openRooms=openRoomsDialog;
+var roomsBtnEl=document.getElementById('roomsBtn'); if(roomsBtnEl) roomsBtnEl.onclick=openRoomsDialog;
+var roomSaveBtnEl=document.getElementById('roomSaveBtn'); if(roomSaveBtnEl) roomSaveBtnEl.onclick=window.saveRoom;
+var roomsNoEl=document.getElementById('roomsNo'); if(roomsNoEl) roomsNoEl.onclick=closeRoomsDialog;
+var roomsBoxEl=document.getElementById('roomsBox');
+if(roomsBoxEl) roomsBoxEl.addEventListener('click',function(e){ if(e.target===this) closeRoomsDialog(); });
 })();
