@@ -104,6 +104,7 @@ __CSS__
     <button id="aisleWBtn">↔ 过道宽：<span id="aisleWVal">中</span></button>
     <button id="doorSideBtn">🚪 门在：<span id="doorSideVal">左侧</span></button>
     <button id="numBtn">#️⃣ 座位编号：<span id="numVal">关</span></button>
+    <button id="paramBtn">⚙️ 精确设置</button>
     <button id="presetBtn">💾 存为我的教室版</button>
   </div>
 
@@ -132,6 +133,28 @@ __CSS__
   </div>
 </div>
 
+<div id="paramBox" class="hidden">
+  <div class="box">
+    <div style="font-weight:700;margin-bottom:10px;">精确设置</div>
+    <div class="prow"><label>排数（<span id="paramRowsRange">3–20</span>）</label><input id="paramRows" type="number" inputmode="numeric"></div>
+    <div class="prow"><label><span id="paramColsLabel">列数</span>（<span id="paramColsRange">3–12</span>）</label><input id="paramCols" type="number" inputmode="numeric"></div>
+    <div class="prow"><label>过道宽（px）</label><input id="paramAisleW" type="number" inputmode="numeric"></div>
+    <div class="prow"><label>门在</label><select id="paramDoor"><option value="left">左侧</option><option value="right">右侧</option><option value="top">前侧</option><option value="bottom">后侧</option></select></div>
+    <div class="prow check"><label><input id="paramAisles" type="checkbox"> 显示过道</label></div>
+    <div class="prow check"><label><input id="paramNumbers" type="checkbox"> 座位编号</label></div>
+    <div id="paramBlockSec" style="border-top:1px solid #eee;margin-top:8px;padding-top:8px;">
+      <div style="font-size:12px;color:#7b8794;margin-bottom:6px;">大学教室三块自定义（行=排数，列=每排列数；0=该块空）</div>
+      <div class="prow"><label>左块 排 / 列</label><span><input id="paramBlockRow0" type="number" inputmode="numeric" style="width:52px;"> / <input id="paramBlockCol0" type="number" inputmode="numeric" style="width:52px;"></span></div>
+      <div class="prow"><label>中块 排 / 列</label><span><input id="paramBlockRow1" type="number" inputmode="numeric" style="width:52px;"> / <input id="paramBlockCol1" type="number" inputmode="numeric" style="width:52px;"></span></div>
+      <div class="prow"><label>右块 排 / 列</label><span><input id="paramBlockRow2" type="number" inputmode="numeric" style="width:52px;"> / <input id="paramBlockCol2" type="number" inputmode="numeric" style="width:52px;"></span></div>
+    </div>
+    <div id="paramArcSec" style="display:none;border-top:1px solid #eee;margin-top:8px;padding-top:8px;">
+      <div class="prow check"><label><input id="paramOuterArc" type="checkbox"> 外侧半圈座位</label></div>
+    </div>
+    <div class="row"><button class="no" id="paramNo">取消</button><button class="ok" id="paramOk">确定</button></div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -155,7 +178,8 @@ document.getElementById('helpBtn').onclick=function(){
     +'7. 点「#️⃣ 座位编号」可在座位上显示「排-座」号（如 3-2），发图后说「我在 3-2」朋友一眼就能找到。\\n'
     +'8. 标记的人与座位会自动保存在本机，刷新/误关不丢；清空重来会删除。\\n'
     +'9. 会自动记住上次使用的布局；点过道/空白处不会误标座位。\\n'
-    +'10. 调好你常去的教室后，点「💾 存为我的教室版」会把当前设置写进一个新的 HTML 文件下载下来；以后打开这个文件就是这套教室，可长期保存、发同学、换设备用。\\n\\n'
+    +'10. 点「⚙️ 精确设置」可直接填数字调排数/列数、门位置、过道；大学教室还能分别设左/中/右三块各自的排数和列数（0=该块空），会议室可打开「外侧半圈座位」。\\\\n'
+    +'11. 调好你常去的教室后，点「💾 存为我的教室版」会把当前设置写进一个新的 HTML 文件下载下来；以后打开这个文件就是这套教室，可长期保存、发同学、换设备用。\\n\\n'
     +'本文件完全离线：所有数据只在你手机里，不联网、不上传。');
 };
 </script>
