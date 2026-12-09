@@ -328,9 +328,9 @@ var FRONT=150;
 /* 画布按排数自动增高：排数越多，教室越高，保持每排座位/桌面高度恒定，不挤压其他元素 */
 function updateGeom(){
   var h=clamp(FRONT+state.rows*55+120, 800, 1900);
-  // 画布底部留出图例空间：按人数估算最多占几行（每行 34px，每行约 12 人）
+  // 画布底部留出图例空间 + 生成时间行，按人数估算最多占几行（每行 34px，每行约 6 人）
   var legRows=Math.ceil((state.people.length+2)/6);
-  H=Math.max(1000,h+180,room.y+h+34+legRows*34+34);
+  H=Math.max(1000,h+180,room.y+h+34+legRows*34+60);
   room={x:45,y:78,w:660,h:h};
 }
 var PALETTE=['#e5484d','#2f80ed','#27ae60','#f2994a','#9b51e0','#00b8a9','#d6249f','#455a64'];
@@ -368,12 +368,14 @@ function seats(){
   for(var r=0;r<state.rows;r++) for(var c=0;c<xs.length;c++) list.push({x:xs[c],y:a.y+dy*(r+0.5),r:r,c:c});
   return list;
 }
-function nearestDesk(x,y){
+function nearestDesk(x,y,maxDist){
   var all=seats(), best=null, bd=Infinity;
   for(var i=0;i<all.length;i++){
     var d=(all[i].x-x)*(all[i].x-x)+(all[i].y-y)*(all[i].y-y);
     if(d<bd){ bd=d; best=all[i]; }
   }
+  // 距离阈值：点过道/空白处不再误吸附到最近座位
+  if(best && bd>(maxDist||60)*(maxDist||60)) return null;
   return best;
 }
 function nearestWallSide(x,y){
@@ -395,7 +397,7 @@ var state={rows:10,cols:6,aisles:true,aisleW:58,doorSide:'left',doors:[],seats:[
 state.doors=defaultDoors(state.doorSide);
 
 /* ---------- 配置持久化 / 分享链接（URL hash + localStorage） ---------- */
-var LS_CFG='seatfinder.cfg', LAYOUT_KEYS=['classroom','lecture','theater','roundtable','conference','workshop'];
+var LS_CFG='seatfinder.cfg', LS_LAYOUT='seatfinder.layout', LAYOUT_KEYS=['classroom','lecture','theater','roundtable','conference','workshop'];
 function isStandalone(){ return !document.querySelector('script[src="layouts.js"]'); }
 function b64urlEnc(str){ var b=btoa(encodeURIComponent(str)); return b.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
 function b64urlDec(s){ s=s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4)s+='='; return decodeURIComponent(atob(s)); }
@@ -580,6 +582,9 @@ function render(c){
     c.beginPath(); c.arc(lx+10,ly,10,0,Math.PI*2); c.fillStyle=p.color; c.fill();
     txt(c,p.name,lx+26,ly,18,'#4a5450','bold'); lx+=w;
   });
+  // 生成时间（朋友可分辨图片是否刚生成）
+  var d=new Date(), pad=function(n){return n<10?'0'+n:''+n;};
+  txt(c,'生成时间 '+(d.getMonth()+1)+'月'+d.getDate()+'日 '+pad(d.getHours())+':'+pad(d.getMinutes()),W/2,H-38,13,'#aeb8b2','');
   // 页脚仓库地址
   txt(c,'教室座位图 · 离线生成',W/2,H-18,14,'#b9c0bb','');
 }
@@ -601,7 +606,7 @@ cv.addEventListener('pointerdown',function(e){
   e.preventDefault(); var p=point(e);
   if(mode==='seat'){
     if(p.x<room.x||p.x>room.x+room.w||p.y<room.y+FRONT||p.y>room.y+room.h){ toast('请点在座位区域'); return; }
-    var d=nearestDesk(p.x,p.y); if(!d){ toast('这里没有座位'); return; }
+    var d=nearestDesk(p.x,p.y,60); if(!d){ toast('这里没有座位（请点在座位上）'); return; }
     var per=state.people.find(function(q){ return q.id===state.activeId; });
     // 每个人只保留一个座位：重复点击=移动该人的位置，不会多次标记
     var mine=state.seats.findIndex(function(s){ return s.name===per.name; });
@@ -800,22 +805,39 @@ document.getElementById('modal').addEventListener('click',function(e){ if(e.targ
 /* ---------- 版本切换下拉 ---------- */
 (function(){
   var sel=document.getElementById('versionSel'); if(!sel) return;
+  try{
+    var last=localStorage.getItem(LS_LAYOUT);
+    if(last && window.SEAT_LAYOUTS[last] && isStandalone()){
+      document.body.dataset.layout=last; LAYOUT=window.SEAT_LAYOUTS[last]; applyLayout(last);
+    }
+  }catch(e){}
   Object.keys(window.SEAT_LAYOUTS).forEach(function(k){
     var o=document.createElement('option'); o.value=k+'.html'; o.textContent=window.SEAT_LAYOUTS[k].name;
     if(k===document.body.dataset.layout) o.selected=true;
     sel.appendChild(o);
   });
   sel.addEventListener('change',function(){
-    var k=String(sel.value||'').replace(/\.html$/,''); if(!k||!window.SEAT_LAYOUTS[k]) return;
-    document.body.dataset.layout=k;
-    LAYOUT=window.SEAT_LAYOUTS[k];
-    applyLayout(k);
-    syncUI(); requestAnimationFrame(fit);
-    toast('已切换：'+LAYOUT.name);
+    if(!sel.value) return;
+    try{ localStorage.setItem(LS_LAYOUT,sel.value.replace(/\.html$/,'')); }catch(e){}
+    if(isStandalone()){
+      var k=sel.value.replace(/\.html$/,'');
+      document.body.dataset.layout=k; LAYOUT=window.SEAT_LAYOUTS[k]; applyLayout(k);
+      syncUI(); requestAnimationFrame(fit); toast('已切换：'+LAYOUT.name);
+    } else location.href=sel.value;
   });
 })();
 
-if(!applyShareFromUrl()) loadLocal();
+if(!applyShareFromUrl()){
+  // 记住上次用的布局：有该布局的配置才恢复，否则用当前页默认
+  try{
+    var last=localStorage.getItem(LS_LAYOUT);
+    if(last && last!==(document.body.dataset.layout||'classroom') && window.SEAT_LAYOUTS[last] && document.getElementById('versionSel')){
+      var key=last+'.html';
+      if(document.querySelector('script[src="layouts.js"]')) location.replace(key);
+    }
+  }catch(e){}
+  loadLocal();
+}
 syncUI(); requestAnimationFrame(fit);
 window.addEventListener('resize',fit);
 if(window.ResizeObserver) new ResizeObserver(fit).observe(cv);
@@ -835,7 +857,8 @@ document.getElementById('helpBtn').onclick=function(){
     +'5. 点「生成图片」→ 保存或转发到 QQ / 微信。\n'
     +'6. 「我」只能标一个位置，重复点同一人是移动，点已被占的座位会提示。\n'
     +'7. 点「#️⃣ 座位编号」可在座位上显示「排-座」号（如 3-2），发图后说「我在 3-2」朋友一眼就能找到。\n'
-    +'8. 标记的人与座位会自动保存在本机，刷新/误关不丢；清空重来会删除。\n\n'
+    +'8. 标记的人与座位会自动保存在本机，刷新/误关不丢；清空重来会删除。\n'
+    +'9. 会自动记住上次使用的布局；点过道/空白处不会误标座位。\n\n'
     +'本文件完全离线：所有数据只在你手机里，不联网、不上传。');
 };
 </script>
