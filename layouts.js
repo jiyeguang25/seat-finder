@@ -31,50 +31,82 @@ L.classroom={
     var counts=window.SEAT_blockCounts?window.SEAT_blockCounts():[Math.floor(state.cols/3),Math.floor(state.cols/3)+(state.cols%3>0?1:0),Math.floor(state.cols/3)+(state.cols%3>1?1:0)];
     var rowCounts=window.SEAT_blockRowCounts?window.SEAT_blockRowCounts():[state.rows,state.rows,state.rows];
     var maxR=Math.max(state.rows,rowCounts[0],rowCounts[1],rowCounts[2],1), stepY=a.h/maxR;
-    var idx=0;
+    var idx=0, off=0;
     for(var b=0;b<3;b++){
       var step=bw/Math.max(1,counts[b]);
       for(var r=0;r<rowCounts[b];r++){
         for(var s=0;s<counts[b];s++){
           var ci=idx++;
-          list.push({x:xs[ci], y:a.y+stepY*(r+0.68), r:r, c:ci,
+          /* xs 是「一行」的座位中心（长度=各块列数之和），每排共用同一组 x；
+             不能用 xs[ci]（ci 跨排累加会越界，导致后排座位 x=undefined 画不出来） */
+          list.push({x:xs[off+s], y:a.y+stepY*(r+0.68), r:r, c:ci,
                      kind:'seat', dw:Math.max(26,Math.min(52,step-10)),
                      dh:Math.max(16,Math.min(34,stepY*0.34)), round:6, chair:true});
         }
       }
+      off += counts[b];
     }
     return list;
   }
 };
 
-/* 2. 阶梯教室（扇形排布，逐排加宽、抬高） */
-L.lecture={
-  name:'阶梯教室', subtitle:'扇形阶梯 · 从讲台向后逐排抬高', frontLabel:'讲 台  /  投 影（前）',
-  allowAisle:false, legendLabel:'座位：',
-  caps:{rows:[3,20],cols:[2,16],colLabel:'列数',colHint:'每排座位，扇形排布'},
-  drawExtra:function(c,state,L,room,W,H,txt,rr){
-    var a=L.a, dy=a.h/state.rows;
-    for(var r=0;r<state.rows;r++){
-      var y=a.y+dy*r, shrink=1-0.16*(r/(state.rows-1||1)); // 前排窄、后排宽
-      var cx=W/2, half=(a.w/2-24)*shrink;
-      c.fillStyle='#f3f0e8'; c.fillRect(cx-half,y+dy-8,Math.min(half*2,20),8);
-      c.fillStyle='#ece8dc'; c.fillRect(a.x,y+dy-6,a.w,4);
+/* 2. 阶梯教室（真·扇形：同心圆弧排布，整组居中且不越界）
+   圆心在讲台前，半径逐排增大；半角由区域宽度反算，半径由高度定，
+   这样无论行列多少，座位都水平居中、等比展开、不出边框。 */
+function fanGeometry(state, area){
+  var rows=Math.max(1,state.rows), cols=Math.max(1,state.cols);
+  var padX=Math.max(44,area.w*0.07), padY=Math.max(24,area.h*0.04);
+  var cx=area.x+area.w/2;                                  // 圆心 x：区域水平正中（整组居中）
+  // 目标：前排中间座位贴近区域顶部(+4%)，后排中间贴近底部(-5%)
+  var yTop=area.y+area.h*0.04, yBot=area.y+area.h*0.95;
+  var R0=Math.max(30,area.h*0.24);                         // 前排半径
+  var Rlast=Math.max(R0+1,yBot-yTop+R0);                   // 后排半径
+  var cy=yTop-R0;                                          // 圆心 y（可在区域上方，仅作数学点）
+  var maxHalf=Math.asin(Math.min(0.95,(area.w/2-padX)/Rlast)); // 宽度不越界的最大半角
+  var half=Math.min(50*Math.PI/180,maxHalf);
+  var dR=rows>1?(Rlast-R0)/(rows-1):0;
+  var dAng=cols>1?2*half/(cols-1):0;
+  var raw=[],i,j;
+  for(i=0;i<rows;i++){
+    var R=R0+dR*i;
+    for(j=0;j<cols;j++){
+      var ang=cols>1?(-half+2*half*j/(cols-1)):0;
+      raw.push({i:i,j:j,R:R,x:cx+R*Math.sin(ang),y:cy+R*Math.cos(ang)});
     }
-    txt(c,'前排',a.x+30,a.y+20,16,'#b3a98d','bold');
-    txt(c,'后排',a.x+30,a.y+a.h-20,16,'#b3a98d','bold');
+  }
+  var seats=raw.map(function(p){
+    var arcStep=p.R*dAng;
+    return {x:p.x,y:p.y,r:p.i,c:p.j,kind:'seat',chair:true,
+      dw:Math.max(14,Math.min(58,arcStep*0.84)),
+      dh:Math.max(12,Math.min(30,dR*0.56))};
+  });
+  var arcs=[];
+  for(i=0;i<rows;i++){
+    var Ra=R0+dR*i, pts=[], steps=26, k;
+    for(k=0;k<=steps;k++){
+      var a2=-half+2*half*k/steps;
+      pts.push({x:cx+Ra*Math.sin(a2),y:cy+Ra*Math.cos(a2)+dR*0.30});
+    }
+    arcs.push(pts);
+  }
+  return {seats:seats,arcs:arcs,rowGap:dR};
+}
+L.lecture={
+  name:'阶梯教室', subtitle:'扇形阶梯 · 同心圆弧 · 居中不越界', frontLabel:'讲 台  /  投 影（前）',
+  allowAisle:false, legendLabel:'座位：',
+  caps:{rows:[3,20],cols:[2,16],colLabel:'列数',colHint:'每排座位数，沿扇形圆弧均匀分布'},
+  drawExtra:function(c,state,L,room,W,H,txt,rr){
+    var g=fanGeometry(state,L.a);
+    g.arcs.forEach(function(pts){
+      c.beginPath();
+      pts.forEach(function(p,k){ if(k===0)c.moveTo(p.x,p.y); else c.lineTo(p.x,p.y); });
+      c.lineWidth=Math.max(6,Math.min(16,g.rowGap*0.42)); c.strokeStyle='#ece8dc'; c.stroke();
+    });
+    txt(c,'前排',L.a.x+16,L.a.y+22,15,'#b3a98d','bold');
+    txt(c,'后排',L.a.x+16,L.a.y+L.a.h-16,15,'#b3a98d','bold');
   },
   seatsFor:function(a,state,xs,dy,W,H){
-    var list=[];
-    for(var r=0;r<state.rows;r++){
-      var t=r/Math.max(1,state.rows-1), shrink=1-0.16*t;
-      var n=state.cols, span=(a.w-60)*shrink, step=span/n;
-      for(var c=0;c<n;c++){
-        var x=a.x+30+(span-step*(n-1))/2+step*c;
-        var y=a.y+dy*(r+0.5)+8*r;
-        list.push({x:x,y:y,r:r,c:c,kind:'seat',dw:Math.min(step-8,70),dh:Math.min(dy-16,38),chair:true});
-      }
-    }
-    return list;
+    return fanGeometry(state,a).seats;
   }
 };
 

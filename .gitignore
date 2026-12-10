@@ -2,3 +2,7 @@ __pycache__/
 *.pyc
 .DS_Store
 _trash/
+_apkbuild/
+shots/
+*.apk.idsig
+seat-finder-offline.html

@@ -46,12 +46,24 @@ function applyLayout(k){
   state.cols=clamp(d[1],cp.cols[0],cp.cols[1]);
   state.aisles=d[2]&&cp.aisle!==false;
   state.aisleW=58; state.doorSide='left';
+  /* 切换布局必须清掉上一布局的专属配置，否则旧的块行列(如第三块0列)会压到新布局造成「座位不见」 */
+  state.blockRows=null; state.blockCols=null; state.outerArc=false;
   state.doors=defaultDoors(state.doorSide);
   state.seats=[]; state.people=[{id:'p1',name:'我',color:PALETTE[0]}];
   state.activeId='p1'; history=[]; if(typeof eggTaps!=='undefined') eggTaps=0;
 }
 """
 app = app.replace("/* ---------- 绘制原语 ---------- */", inject + "\n/* ---------- 绘制原语 ---------- */")
+
+# 修复旧配置残留导致缺座：给本地/导出配置加块级版本标记 v:2；
+# 旧配置（无标记）里残留的 bc:[1,4,0]（第三块 0 列=空）在启动时被忽略，回退自动均分。
+app = app.replace("JSON.stringify({r:state.rows,c:state.cols",
+                  "JSON.stringify({v:2,r:state.rows,c:state.cols")
+app = app.replace("cfg:{r:state.rows,c:state.cols",
+                  "cfg:{v:2,r:state.rows,c:state.cols")
+app = app.replace(
+  "state.blockRows=Array.isArray(c.br)&&c.br.length===3?c.br.map(function(v){return clampCfg(v,0,20,0);}):null;\n  state.blockCols=Array.isArray(c.bc)&&c.bc.length===3?c.bc.map(function(v){return clampCfg(v,0,12,0);}):null;\n  state.outerArc=!!c.oa;",
+  "var legacyCfg=(c.v!==2); /* 旧配置无块级版本：忽略残留三块行列，避免右侧空块 */\n  state.blockRows=(!legacyCfg&&Array.isArray(c.br)&&c.br.length===3)?c.br.map(function(v){return clampCfg(v,0,20,0);}):null;\n  state.blockCols=(!legacyCfg&&Array.isArray(c.bc)&&c.bc.length===3)?c.bc.map(function(v){return clampCfg(v,0,12,0);}):null;\n  state.outerArc=legacyCfg?false:!!c.oa;")
 
 def js_safe(s):
     # 只转义真实的 </script 结束标签，保留 app.js 里 serializeDoc 需要的 <\/script 写法
@@ -66,13 +78,26 @@ html = """<!DOCTYPE html>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#2f4f43">
 <meta name="description" content="教室座位图 · 纯离线单文件版">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%232f4f43'/%3E%3Crect x='8' y='7' width='24' height='4' rx='2' fill='%23e8e2d5'/%3E%3Cg fill='%23cfd8d2'%3E%3Crect x='8' y='15' width='6' height='6' rx='1.5'/%3E%3Crect x='17' y='15' width='6' height='6' rx='1.5'/%3E%3Crect x='26' y='15' width='6' height='6' rx='1.5'/%3E%3Crect x='8' y='25' width='6' height='6' rx='1.5'/%3E%3Crect x='26' y='25' width='6' height='6' rx='1.5'/%3E%3C/g%3E%3Ccircle cx='20' cy='28' r='3.6' fill='%23e5484d'/%3E%3C/svg%3E">
 <title>教室座位图 · 离线版</title>
 <style>
 __CSS__
-  /* 离线版：无 GitHub 元素 */
-  #versionSel{max-width:140px}
+  /* 离线版：无 GitHub 元素 —— 重排顶部：图标+标题+说明一行，下拉独占一行且加大易点 */
+  header{flex-wrap:wrap;gap:6px;padding-bottom:10px}
+  .hdr-top{display:flex;align-items:center;gap:9px;width:100%;min-width:0}
+  .hdr-top .app-icon{width:30px;height:30px;flex:0 0 30px;display:block}
+  .hdr-top .app-icon svg{width:100%;height:100%;display:block;border-radius:8px}
+  .hdr-top h1{flex:1 1 auto;min-width:0}
+  .hdr-top .help{flex:0 0 auto}
+  header .topbar{width:100%;display:flex}
+  #versionSel{flex:1 1 auto;width:100%;max-width:none;min-height:40px;font-size:15px;padding:8px 12px;border:1.5px solid #d6d2c8;border-radius:10px;background:#faf9f6;color:#26302c;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%237a837e' stroke-width='1.6' fill='none'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center}
   .cols-hint{text-align:center;font-size:11px;color:#9a9a8c;padding:2px 12px 0;min-height:14px}
   #hint .hint-sub{color:#a3a89f;font-size:11px}
+  /* 编辑态三重信号：画布描边 + 顶部横幅 + 常驻完成按钮 */
+  #stage.editing #cv{box-shadow:0 0 0 3px #c98a2b,0 6px 24px rgba(0,0,0,.10)}
+  #editBanner{flex:0 0 auto;margin:2px 14px 0;padding:8px 10px;border-radius:10px;background:#fff6e8;border:1.5px solid #e8cf9f;color:#8a6420;font-size:12px;line-height:1.5;text-align:center}
+  #editBanner.hidden{display:none}
+  #editBanner button{margin-left:6px;border:0;border-radius:8px;background:#8a6420;color:#fff;font-size:12px;font-weight:700;padding:5px 12px;cursor:pointer}
   /* 我的教室：多套样式本地管理 */
   #roomsBox{position:fixed;inset:0;background:rgba(20,26,23,.5);display:flex;align-items:center;justify-content:center;z-index:61;padding:16px}
   #roomsBox.hidden{display:none}
@@ -95,19 +120,29 @@ __CSS__
 <body data-layout="classroom">
 <div id="app">
   <header>
-    <h1>教室座位图<small>离线版 · 无需联网</small></h1>
+    <div class="hdr-top">
+      <span class="app-icon" aria-hidden="true"><svg viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
+        <rect width="40" height="40" rx="9" fill="#2f4f43"/>
+        <rect x="8" y="7" width="24" height="4" rx="2" fill="#e8e2d5"/>
+        <g fill="#cfd8d2"><rect x="8" y="15" width="6" height="6" rx="1.5"/><rect x="17" y="15" width="6" height="6" rx="1.5"/><rect x="26" y="15" width="6" height="6" rx="1.5"/><rect x="8" y="25" width="6" height="6" rx="1.5"/><rect x="26" y="25" width="6" height="6" rx="1.5"/></g>
+        <circle cx="20" cy="28" r="3.6" fill="#e5484d"/>
+      </svg></span>
+      <h1>教室座位图<small>离线版 · 无需联网</small></h1>
+      <div class="help" id="helpBtn">说明</div>
+    </div>
     <div class="topbar">
       <select id="versionSel" aria-label="切换布局"></select>
-      <div class="help" id="helpBtn">说明</div>
     </div>
   </header>
 
   <div id="stage"><canvas id="cv"></canvas></div>
   <div id="hint"></div>
 
+  <div id="editBanner" class="hidden">正在编辑座位 · 点座位删除 / 点灰色虚线恢复 / 点空白加座 <button id="editDone">完成</button></div>
+
   <div class="bar" id="modes">
-    <div class="mode" data-m="door"><span class="em">🚪</span>门（两侧）</div>
-    <div class="mode on" data-m="seat"><span class="em">🪑</span>我的座位</div>
+    <div class="mode on" data-m="seat"><span class="em">🪑</span>标记座位</div>
+    <div class="mode" data-m="edit"><span class="em">✏️</span>编辑教室</div>
   </div>
 
   <div id="peopleWrap"></div>
@@ -201,8 +236,9 @@ document.getElementById('helpBtn').onclick=function(){
   window.alert('座位图使用说明（离线版）\\n\\n'
     +'当前布局：'+L.name+'\\n\\n'
     +'1. 顶部下拉可切换 6 种教室/会议布局。\\n'
-    +'2. 选「🚪 门（两侧）」点墙边可移动门；用「🚪 门在」切换门的侧边。\\n'
-    +'3. 选「🪑 我的座位」点座位，标记你坐的位置；「＋加同学」可标出朋友位置。\\n'
+    +'2. 门的位置用「🚪 门在」切换（左侧/右侧/前侧/后侧），点一下换一边。\\n'
+    +'3. 默认「🪑 标记座位」：点座位标记你坐的位置；「＋加同学」可标出朋友位置。不标人也能直接生成空座位图。\\n'
+    +'3b. 选「✏️ 编辑教室」进入编辑态（画布变橙边、出现「正在编辑」横幅）：点座位删除、点灰色虚线恢复、点空白加座；照着真实教室把缺座/柱子挡的位置改到位，按「完成」退出。改动自动保存；改行列会重置手动编辑并提示。\\n'
     +'4. 可调排数（3–20）、列数（3–12）、过道开关与宽窄；大学教室为左中右三块+两条过道，默认 10 排×6 座。画布会随排数自动变高，不挤压桌面和过道。\\n'
     +'5. 点「生成图片」→ 保存或转发到 QQ / 微信。\\n'
     +'6. 「我」只能标一个位置，重复点同一人是移动，点已被占的座位会提示。\\n'
