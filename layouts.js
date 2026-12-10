@@ -39,7 +39,7 @@ L.classroom={
           var ci=idx++;
           /* xs 是「一行」的座位中心（长度=各块列数之和），每排共用同一组 x；
              不能用 xs[ci]（ci 跨排累加会越界，导致后排座位 x=undefined 画不出来） */
-          list.push({x:xs[off+s], y:a.y+stepY*(r+0.68), r:r, c:ci,
+          list.push({x:xs[off+s], y:a.y+stepY*(r+0.68), r:r, c:ci, blk:b, col:s,
                      kind:'seat', dw:Math.max(26,Math.min(52,step-10)),
                      dh:Math.max(16,Math.min(34,stepY*0.34)), round:6, chair:true});
         }
@@ -76,7 +76,7 @@ function fanGeometry(state, area){
   }
   var seats=raw.map(function(p){
     var arcStep=p.R*dAng;
-    return {x:p.x,y:p.y,r:p.i,c:p.j,kind:'seat',chair:true,
+    return {x:p.x,y:p.y,r:p.i,c:p.j,col:p.j,kind:'seat',chair:true,
       dw:Math.max(14,Math.min(58,arcStep*0.84)),
       dh:Math.max(12,Math.min(30,dR*0.56))};
   });
@@ -131,7 +131,7 @@ L.theater={
         var side=c<n/2?0:1, i=side?c-n/2:c;
         var x=side?W/2+gapMid/2+step*(i+0.5):W/2-gapMid/2-step*(n/2-i-0.5);
         var y=a.y+dy*(r+0.72);
-        list.push({x:x,y:y,r:r,c:c,kind:'seat',dw:Math.min(step-6,46),dh:Math.min(dy*0.42,24),round:7,chair:true});
+        list.push({x:x,y:y,r:r,c:c,col:c,kind:'seat',dw:Math.min(step-6,46),dh:Math.min(dy*0.42,24),round:7,chair:true});
       }
     }
     return list;
@@ -157,7 +157,7 @@ L.roundtable={
       var n=8;
       for(var s=0;s<n;s++){
         var ang=Math.PI*2*s/n-Math.PI/2, rr2=rad+22;
-        list.push({x:cx+Math.cos(ang)*rr2,y:cy+Math.sin(ang)*rr2,r:r,c:t,kind:'seat',dw:30,dh:30,round:15,fill:'#eef3f5'});
+        list.push({x:cx+Math.cos(ang)*rr2,y:cy+Math.sin(ang)*rr2,r:r,c:t,col:s,seatNo:s+1,kind:'seat',dw:30,dh:30,round:15,fill:'#eef3f5'});
       }
     }
     return list;
@@ -176,21 +176,21 @@ L.conference={
     var nSide=Math.max(2,Math.min(state.rows,8)), nBottom=Math.max(2,Math.min(state.cols,8));
     for(var i=0;i<nSide;i++){
       var y=a.y+60+i*((a.h-100)/Math.max(1,nSide-1));
-      list.push({x:leftX,y:y,r:i,c:0,kind:'seat',dw:50,dh:40});
-      list.push({x:rightX,y:y,r:i,c:1,kind:'seat',dw:50,dh:40});
+      list.push({x:leftX,y:y,r:i,c:0,col:0,zone:'left',kind:'seat',dw:50,dh:40});
+      list.push({x:rightX,y:y,r:i,c:1,col:1,zone:'right',kind:'seat',dw:50,dh:40});
     }
     for(var j=0;j<nBottom;j++){
       var x=leftX+(rightX-leftX)*j/Math.max(1,nBottom-1);
-      list.push({x:x,y:a.y+a.h-30,r:nSide,c:j,kind:'seat',dw:50,dh:40});
+      list.push({x:x,y:a.y+a.h-30,r:nSide,c:j,col:j,zone:'bottom',kind:'seat',dw:50,dh:40});
     }
     // 外侧半圈：沿左右墙与后墙再排一圈（当「外侧还有半圈座位」开关打开时）
     if(state.outerArc){
       var outerPad=14, count=nSide+nBottom+nSide;
       var ox0=a.x+outerPad, ox1=a.x+a.w-outerPad, oy0=a.y+outerPad, oy1=a.y+a.h-outerPad;
       var idx=0;
-      for(var s=0;s<nSide;s++){ list.push({x:ox0,y:oy0+(oy1-oy0)*s/Math.max(1,nSide-1),r:nSide+1+s,c:98,kind:'seat',dw:44,dh:34,fill:'#f3efe4'}); }
-      for(var s2=0;s2<nBottom;s2++){ list.push({x:ox0+(ox1-ox0)*s2/Math.max(1,nBottom-1),y:oy1,r:nSide+1+nSide+s2,c:99,kind:'seat',dw:44,dh:34,fill:'#f3efe4'}); }
-      for(var s3=0;s3<nSide;s3++){ list.push({x:ox1,y:oy1-(oy1-oy0)*s3/Math.max(1,nSide-1),r:nSide+1+nSide+nBottom+s3,c:100,kind:'seat',dw:44,dh:34,fill:'#f3efe4'}); }
+      for(var s=0;s<nSide;s++){ list.push({x:ox0,y:oy0+(oy1-oy0)*s/Math.max(1,nSide-1),r:nSide+1+s,c:98,col:s,zone:'outer-left',kind:'seat',dw:44,dh:34,fill:'#f3efe4'}); }
+      for(var s2=0;s2<nBottom;s2++){ list.push({x:ox0+(ox1-ox0)*s2/Math.max(1,nBottom-1),y:oy1,r:nSide+1+nSide+s2,c:99,col:s2,zone:'outer-bottom',kind:'seat',dw:44,dh:34,fill:'#f3efe4'}); }
+      for(var s3=0;s3<nSide;s3++){ list.push({x:ox1,y:oy1-(oy1-oy0)*s3/Math.max(1,nSide-1),r:nSide+1+nSide+nBottom+s3,c:100,col:s3,zone:'outer-right',kind:'seat',dw:44,dh:34,fill:'#f3efe4'}); }
     }
     // 中间会议桌
     list.push({x:W/2,y:a.y+a.h/2-10,kind:'table',dw:Math.min(a.w-2*pad-60,380),dh:a.h-150,label:'会议桌'});
@@ -213,7 +213,7 @@ L.workshop={
       var n=6;
       for(var s=0;s<n;s++){
         var ang=Math.PI*2*s/n-Math.PI/2, rr2=rad+20;
-        list.push({x:cx+Math.cos(ang)*rr2,y:cy+Math.sin(ang)*rr2,r:r,c:t,kind:'seat',dw:28,dh:28,round:14,fill:'#eef3f5'});
+        list.push({x:cx+Math.cos(ang)*rr2,y:cy+Math.sin(ang)*rr2,r:r,c:t,col:s,seatNo:s+1,kind:'seat',dw:28,dh:28,round:14,fill:'#eef3f5'});
       }
     }
     return list;

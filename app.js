@@ -110,28 +110,41 @@ function nearestWallSide(x,y){
   if(m===dt) return 'top'; if(m===db) return 'bottom'; if(m===dl) return 'left'; return 'right';
 }
 function sideName(s){ return ({left:'左侧',right:'右侧',top:'前侧',bottom:'后侧'})[s]||'左侧'; }
-/* 把坐标翻译成人话：第N排 左/中/右 第M个 · 靠过道/靠窗。群里发图失败时可直接复制文字兜底。 */
+/* 把座位翻译成人话：用座位自带的语义字段（blk/col/zone/seatNo），
+   绝不拿跨排累加的全局序号 c 当块内列号——那会让第2排起全部说错。 */
 function describeSeat(s){
   if(!s) return '';
   var r=(typeof s.r==='number')?s.r+1:0, c=(typeof s.c==='number')?s.c+1:0;
+  if(s.manual) return '第'+r+'排 手动加的座位';
+  var col=(typeof s.col==='number')?s.col+1:1;
   var L=LAYOUT, key=document.body.dataset.layout||'classroom', desc='';
   if(key==='classroom'){
-    var counts=blockCounts(), lo=0, b=0, ci=0;
-    for(b=0;b<3;b++){ if(s.c<lo+counts[b]){ ci=s.c-lo+1; break; } lo+=counts[b]; }
+    var b=(typeof s.blk==='number')?s.blk:0;
+    var counts=blockCounts(), cc=counts[b]||1;
     var parts=['左','中','右'];
-    desc='第'+r+'排 '+parts[Math.min(2,b)]+'块第'+ci+'个';
-    var cc=counts[b]||1;
-    if(ci===1||ci===cc) desc+='（靠'+(ci===1?'过道':'墙')+'）';
-  } else if(key==='lecture'||key==='theater'){
-    desc='第'+r+'排 第'+c+'个';
-    var cols=(key==='lecture')?state.cols:state.cols;
-    if(c<=2) desc+='（偏左）'; else if(c>=cols-1) desc+='（偏右）'; else desc+='（中间区）';
+    desc='第'+r+'排 '+parts[Math.min(2,b)]+'块第'+col+'个';
+    if(col===1||col===cc) desc+='（靠'+(col===1?'过道':'墙')+'）';
+  } else if(key==='lecture'){
+    desc='第'+r+'排 第'+col+'个';
+    var cols=state.cols;
+    if(col<=2) desc+='（偏左）'; else if(col>=cols-1) desc+='（偏右）'; else desc+='（中间区）';
+  } else if(key==='theater'){
+    desc='第'+r+'排 第'+col+'个';
+    if(col<=2) desc+='（偏左）'; else if(col>=state.cols-1) desc+='（偏右）'; else desc+='（中间区）';
   } else if(key==='roundtable'||key==='workshop'){
-    var tbl=(s.c||0)+1;
-    desc='第'+tbl+'桌 第'+(s.rr||s.c||1)+'个';
+    var tbl=(typeof s.c==='number')?s.c+1:1;
+    var no=(typeof s.seatNo==='number')?s.seatNo:col;
+    desc='第'+tbl+'桌 第'+no+'个座位';
   } else if(key==='conference'){
-    desc=s.c===0?'左侧第'+r+'个':s.c===1?'右侧第'+r+'个':'底边第'+c+'个';
-  } else desc='第'+r+'排 第'+c+'个';
+    var z=s.zone||'';
+    if(z==='left') desc='左侧第'+r+'个';
+    else if(z==='right') desc='右侧第'+r+'个';
+    else if(z==='bottom') desc='底边第'+col+'个';
+    else if(z==='outer-left') desc='外圈左侧第'+col+'个';
+    else if(z==='outer-bottom') desc='外圈底边第'+col+'个';
+    else if(z==='outer-right') desc='外圈右侧第'+col+'个';
+    else desc=s.c===0?'左侧第'+r+'个':s.c===1?'右侧第'+r+'个':'底边第'+col+'个';
+  } else desc='第'+r+'排 第'+col+'个';
   return desc;
 }
 function seatDescription(){
