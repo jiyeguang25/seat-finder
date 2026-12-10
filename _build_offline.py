@@ -20,6 +20,9 @@ app = app.replace("txt(c,REPO_URL,W/2,H-18,14,'#b9c0bb','');",
                   "txt(c,'教室座位图 · 离线生成',W/2,H-18,14,'#b9c0bb','');")
 app = app.replace("text:'我在教室的位置 · 位置链接：'+shareLink()",
                   "text:'我在教室的位置'")
+# 迭代1：分享时附带文字座位描述（离线版）
+app = app.replace("text:'我在教室的位置\\n'+seatDescription()",
+                  "text:'我在教室的位置\\n'+seatDescription()")
 # 离线版没有位置链接功能：shareLink 不再构造 GitHub Pages URL，只返回当前页地址
 app = app.replace("base='https://jiyeguang25.github.io/seat-finder/'+key+'.html';",
                   "base=location.href;")
@@ -30,6 +33,7 @@ app = app.replace("document.getElementById('repoBtn').onclick=function(){ window
 # 离线版没有「复制位置链接」按钮，去掉其事件绑定避免空元素报错
 app = app.replace("document.getElementById('copyLinkBtn').onclick=function(){",
                   "var copyLinkTmp=document.getElementById('copyLinkBtn'); if(copyLinkTmp) copyLinkTmp.onclick=function(){")
+# 文字描述与短码的 copy 按钮在离线版存在，无需替换；保险起见仅处理 link 按钮
 # 单文件版：app.js 里的 versionSel 处理器已自带 standalone 就地切换 + 记住布局，无需替换
 # 注入独立布局应用函数（从 layouts.js 的布局表重置几何参数）
 app = app.replace(
@@ -175,6 +179,26 @@ __CSS__
       <button class="primary" id="shareBtn">分享到 QQ 等</button>
       <button id="backBtn">继续编辑</button>
     </div>
+    <details class="extras">
+      <summary>文字座位描述 · 位置短码（图片发不出时备用）</summary>
+      <div class="extras-body">
+        <label>文字描述（复制发群里，口头也能说清）</label>
+        <textarea id="descBox" rows="3" readonly></textarea>
+        <button id="copyDescBtn">复制文字描述</button>
+        <label>位置短码（朋友粘贴后可还原你这张图的座位布局）</label>
+        <textarea id="codeBox" rows="2" readonly></textarea>
+        <button id="copyCodeBtn">复制位置短码</button>
+        <button id="codeModalBtn">粘贴朋友的位置短码…</button>
+      </div>
+    </details>
+  </div>
+</div>
+
+<div id="codeBoxModal" class="hidden">
+  <div class="box">
+    <div style="font-weight:700;margin-bottom:10px;">还原朋友的位置短码</div>
+    <textarea id="codeInput" rows="4" placeholder="粘贴朋友发来的位置短码"></textarea>
+    <div class="row"><button class="no" id="codeModalNo">取消</button><button class="ok" id="applyCodeBtn">还原布局</button></div>
   </div>
 </div>
 

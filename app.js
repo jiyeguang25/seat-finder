@@ -110,6 +110,42 @@ function nearestWallSide(x,y){
   if(m===dt) return 'top'; if(m===db) return 'bottom'; if(m===dl) return 'left'; return 'right';
 }
 function sideName(s){ return ({left:'左侧',right:'右侧',top:'前侧',bottom:'后侧'})[s]||'左侧'; }
+/* 把坐标翻译成人话：第N排 左/中/右 第M个 · 靠过道/靠窗。群里发图失败时可直接复制文字兜底。 */
+function describeSeat(s){
+  if(!s) return '';
+  var r=(typeof s.r==='number')?s.r+1:0, c=(typeof s.c==='number')?s.c+1:0;
+  var L=LAYOUT, key=document.body.dataset.layout||'classroom', desc='';
+  if(key==='classroom'){
+    var counts=blockCounts(), lo=0, b=0, ci=0;
+    for(b=0;b<3;b++){ if(s.c<lo+counts[b]){ ci=s.c-lo+1; break; } lo+=counts[b]; }
+    var parts=['左','中','右'];
+    desc='第'+r+'排 '+parts[Math.min(2,b)]+'块第'+ci+'个';
+    var cc=counts[b]||1;
+    if(ci===1||ci===cc) desc+='（靠'+(ci===1?'过道':'墙')+'）';
+  } else if(key==='lecture'||key==='theater'){
+    desc='第'+r+'排 第'+c+'个';
+    var cols=(key==='lecture')?state.cols:state.cols;
+    if(c<=2) desc+='（偏左）'; else if(c>=cols-1) desc+='（偏右）'; else desc+='（中间区）';
+  } else if(key==='roundtable'||key==='workshop'){
+    var tbl=(s.c||0)+1;
+    desc='第'+tbl+'桌 第'+(s.rr||s.c||1)+'个';
+  } else if(key==='conference'){
+    desc=s.c===0?'左侧第'+r+'个':s.c===1?'右侧第'+r+'个':'底边第'+c+'个';
+  } else desc='第'+r+'排 第'+c+'个';
+  return desc;
+}
+function seatDescription(){
+  var out=[];
+  state.seats.forEach(function(mark){
+    var d=nearestDesk(mark.x,mark.y);
+    if(d) out.push((mark.name||'我')+'：'+describeSeat(d));
+  });
+  if(!out.length){
+    // 未标人时给出教室规模描述，仍可作为文字兜底
+    out.push(LAYOUT.name+' · '+state.rows+'排'+(state.cols||'')+'列 · 门在'+sideName(state.doorSide));
+  }
+  return out.join('\n');
+}
 function defaultDoors(side){
   var pad=110, y1=room.y+FRONT+pad*0.5, y2=room.y+room.h-pad*0.5;
   if(side==='left') return [{x:room.x,y:y1},{x:room.x,y:y2}];
@@ -309,6 +345,11 @@ function render(c){
     var nm=s.name.length>2?s.name.slice(0,2):s.name;
     txt(c,nm,d.x,d.y+1,nm.length===2?17:21,'#fff','bold');
   });
+  // 文字座位描述放在图例下方（整行可读，不压在座位上）：图片被压缩时仍能口头说清
+  var dline=seatDescription();
+  if(dline){
+    c.font=''; txt(c,dline.replace(/\n/g,'  ·  '),W/2,H-58,14,'#5a6a62','bold');
+  }
 
   // 图例
   var lx=room.x+18, ly=room.y+room.h+34;
@@ -371,7 +412,7 @@ cv.addEventListener('pointerdown',function(e){
         state.seats=state.seats.filter(function(s){
           return !((s.x-d.x)*(s.x-d.x)+(s.y-d.y)*(s.y-d.y)<42*42);
         });
-        toast('已删除座位（点灰色虚线可恢复）');
+        toast('已删除第'+(d.r+1)+'排座位 · 可点撤销恢复');
       } else { toast('桌子不能删，点在座位上'); }
       syncUI(); commitCfg(); fit(); return;
     }
@@ -406,7 +447,7 @@ cv.addEventListener('pointerdown',function(e){
       pushHistory();
       if(mine>=0) state.seats[mine]={x:d.x,y:d.y,name:per.name,color:per.color};
       else state.seats.push({x:d.x,y:d.y,name:per.name,color:per.color});
-      toast(mine>=0?'已把'+per.name+'移到新位置':'已标记：'+per.name); eggTaps=0; updateEggHint();
+      toast((mine>=0?'已把'+per.name+'移到':'已标记：'+per.name+'在')+describeSeat(d)); eggTaps=0; updateEggHint();
     }
   }
   syncUI(); commitCfg(); fit();
@@ -591,7 +632,10 @@ document.getElementById('aisleBtn').onclick=function(){ pushHistory(); state.ais
 document.getElementById('aisleWBtn').onclick=function(){ pushHistory(); var ws=[32,58,88], i=ws.indexOf(state.aisleW); state.aisleW=ws[(i+1)%ws.length]; syncUI(); commitCfg(); fit(); };
 document.getElementById('doorSideBtn').onclick=function(){ pushHistory(); var sides=['left','right','top','bottom'], i=sides.indexOf(state.doorSide); state.doorSide=sides[(i+1)%sides.length]; state.doors=defaultDoors(state.doorSide); syncUI(); commitCfg(); fit(); toast('门已设在'+sideName(state.doorSide)+'（两个，靠边）'); };
 document.getElementById('undoBtn').onclick=function(){ if(!history.length){ toast('没有可撤销的操作'); return; } state=history.pop(); syncUI(); commitCfg(); fit(); toast('已撤销'); };
-document.getElementById('clearBtn').onclick=function(){ pushHistory(); state.doors=defaultDoors(state.doorSide); state.seats=[]; state.people=[{id:'p1',name:'我',color:PALETTE[0]}]; state.activeId='p1'; state.aisles=true; state.aisleW=58; state.hiddenSeats=[]; state.extraSeats=[]; syncUI(); commitCfg(); fit(); toast('已清空'); };
+document.getElementById('clearBtn').onclick=function(){
+  if(!confirm('确定清空重来？\n\n将移除所有同学标记、门位置与手动编辑的座位，恢复本布局初始状态。\n此操作可用「↶ 撤销」找回。')) return;
+  pushHistory(); state.doors=defaultDoors(state.doorSide); state.seats=[]; state.people=[{id:'p1',name:'我',color:PALETTE[0]}]; state.activeId='p1'; state.aisles=true; state.aisleW=58; state.hiddenSeats=[]; state.extraSeats=[]; syncUI(); commitCfg(); fit(); toast('已清空 · 可点撤销找回');
+};
 
 document.getElementById('nameNo').onclick=function(){ document.getElementById('nameBox').classList.add('hidden'); };
 document.getElementById('nameOk').onclick=function(){
@@ -602,7 +646,7 @@ document.getElementById('nameOk').onclick=function(){
 };
 document.getElementById('nameInput').addEventListener('keydown',function(e){ if(e.key==='Enter') document.getElementById('nameOk').click(); });
 document.getElementById('helpBtn').onclick=function(){
-  alert('使用说明\n\n1. 门：默认在左侧靠边的两个；点「🚪 门在」可切到左/右/前/后侧，或选「门（两侧）」模式点教室的墙\n2. 讲台/黑板已画在教室前方，无需再选电脑\n3. 选「我的座位」→ 点座位标记（可“＋加同学”标记多人）\n4. 点「生成图片」→ 保存图片或分享到 QQ\n\n排数/列数：点击增加，长按减少。\n过道：可开关、切换宽窄（课堂版）；阶梯/会议版为中央通道。\n\n开源地址：'+REPO_URL);
+  alert('使用说明\n\n1. 门：默认在左侧靠边的两个；点「🚪 门在」可切到左/右/前/后侧\n2. 讲台/黑板已画在教室前方，无需再选电脑\n3. 「标记座位」→ 点座位标我/同学；「编辑教室」→ 点座位删/点灰虚线恢复/点空白加座\n4. 点「生成图片」→ 保存图片或分享到 QQ；图片下方的「文字座位描述·位置短码」可在图片发不出时复制发群里，朋友粘贴短码能还原布局\n\n排数/列数：点击增加，长按减少；改行列会重置手动编辑的座位。\n\n开源地址：'+REPO_URL);
 };
 document.getElementById('repoBtn').onclick=function(){ window.open(REPO_URL,'_blank'); };
 
@@ -645,6 +689,9 @@ document.getElementById('genBtn').onclick=async function(){
   else fit();
   if(!currentBlob){ toast('图片生成失败，请换用系统浏览器打开'); return; }
   document.getElementById('preview').src=URL.createObjectURL(currentBlob);
+  // 文字座位描述 + 位置短码：图片加载失败/被压缩时仍可口头说清，朋友可粘贴短码还原编辑
+  var dEl=document.getElementById('descBox'); if(dEl) dEl.value=seatDescription();
+  var sEl=document.getElementById('codeBox'); if(sEl) sEl.value=packState();
   updateShareLink();
   clearTimeout(toastTimer);
   document.getElementById('toast').classList.remove('show');
@@ -656,19 +703,34 @@ document.getElementById('shareBtn').onclick=async function(){
   if(!currentBlob) return;
   var file=new File([currentBlob],'教室座位图.png',{type:'image/png'});
   if(navigator.canShare && navigator.canShare({files:[file]})){
-    try{ await navigator.share({files:[file],title:'教室座位',text:'我在教室的位置 · 位置链接：'+shareLink()}); }
+    try{ await navigator.share({files:[file],title:'教室座位',text:'我在教室的位置\n'+seatDescription()}); }
     catch(e){ if(e.name!=='AbortError'){ download(currentBlob); toast('已保存，请从相册分享'); } }
   } else { download(currentBlob); toast('已保存，请从相册分享到QQ'); }
 };
-document.getElementById('copyLinkBtn').onclick=function(){
-  var lb=document.getElementById('linkBox'); if(!lb) return;
+function copyText(sel,label){
+  var lb=document.getElementById(sel); if(!lb) return;
   var ok=false;
   try{ lb.select(); if(lb.setSelectionRange) lb.setSelectionRange(0,lb.value.length); ok=document.execCommand('copy'); }catch(e){}
-  if(ok){ toast('链接已复制'); return; }
+  if(ok){ toast(label+'已复制'); return; }
   if(navigator.clipboard&&navigator.clipboard.writeText){
-    navigator.clipboard.writeText(lb.value).then(function(){toast('链接已复制');},function(){toast('请长按链接手动复制');});
-  } else toast('请长按链接手动复制');
+    navigator.clipboard.writeText(lb.value).then(function(){toast(label+'已复制');},function(){toast('请长按手动复制');});
+  } else toast('请长按手动复制');
+}
+document.getElementById('copyLinkBtn').onclick=function(){ copyText('linkBox','链接'); };
+var cdb=document.getElementById('copyDescBtn'); if(cdb) cdb.onclick=function(){ copyText('descBox','文字描述'); };
+var ccb=document.getElementById('copyCodeBtn'); if(ccb) ccb.onclick=function(){ copyText('codeBox','位置短码'); };
+var apb=document.getElementById('applyCodeBtn'); if(apb) apb.onclick=function(){
+  var box=document.getElementById('codeInput');
+  var code=(box&&box.value||'').trim();
+  if(!code){ toast('请先粘贴位置短码'); return; }
+  var o=unpackState(code);
+  if(!o){ toast('短码无效或已损坏'); return; }
+  applyPacked(o); syncUI(); commitCfg(); fit();
+  document.getElementById('codeBoxModal').classList.add('hidden');
+  toast('已还原朋友发来的座位布局');
 };
+var cmb=document.getElementById('codeModalBtn'); if(cmb) cmb.onclick=function(){ document.getElementById('codeBoxModal').classList.remove('hidden'); };
+var cmc=document.getElementById('codeModalNo'); if(cmc) cmc.onclick=function(){ document.getElementById('codeBoxModal').classList.add('hidden'); };
 document.getElementById('modal').addEventListener('click',function(e){ if(e.target===this) this.classList.add('hidden'); });
 
 /* ---------- 存为我的教室版（把当前配置固化进一份新的 HTML） ---------- */
